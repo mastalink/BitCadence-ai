@@ -6,6 +6,52 @@ use std::{
     time::{Duration, Instant},
 };
 
+use bcd_gateway::{Events, Gateway, GatewayError, GatewayEvent, JobSample};
+use bcd_runtime_client::{RuntimeClient, RuntimeError, RuntimeStatus};
+use tauri::Manager;
+use tokio::sync::Mutex;
+
+struct NativeClients {
+    gateway: Result<Gateway, GatewayError>,
+    events: Mutex<Events>,
+    runtime: Result<RuntimeClient, RuntimeError>,
+}
+
+#[tauri::command]
+async fn runtime_status(
+    clients: tauri::State<'_, NativeClients>,
+) -> Result<RuntimeStatus, RuntimeError> {
+    clients
+        .runtime
+        .as_ref()
+        .map_err(|error| *error)?
+        .status()
+        .await
+}
+
+#[tauri::command]
+async fn gateway_job_sample(
+    clients: tauri::State<'_, NativeClients>,
+) -> Result<JobSample, GatewayError> {
+    clients
+        .gateway
+        .as_ref()
+        .map_err(|error| *error)?
+        .job_sample()
+        .await
+}
+
+#[tauri::command]
+async fn gateway_next_event(
+    clients: tauri::State<'_, NativeClients>,
+) -> Result<GatewayEvent, GatewayError> {
+    let mut events = clients
+        .events
+        .try_lock()
+        .map_err(|_| GatewayError::Unavailable)?;
+    events.next_event().await
+}
+
 struct SelfTest {
     started: Instant,
 }
@@ -53,6 +99,16 @@ fn main() {
     let result = tauri::Builder::default()
         .manage(self_test.then_some(SelfTest { started }))
         .setup(move |app| {
+            let runtime = app
+                .path()
+                .home_dir()
+                .map_err(|_| RuntimeError::Offline)
+                .and_then(|home| RuntimeClient::new(home.join(".mco")));
+            app.manage(NativeClients {
+                gateway: Gateway::new(),
+                events: Mutex::new(Events::default()),
+                runtime,
+            });
             if self_test {
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
@@ -63,7 +119,12 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![report_first_paint])
+        .invoke_handler(tauri::generate_handler![
+            report_first_paint,
+            runtime_status,
+            gateway_job_sample,
+            gateway_next_event
+        ])
         .run(tauri::generate_context!());
     if let Err(error) = result {
         eprintln!("Desktop startup failed: {error}");
