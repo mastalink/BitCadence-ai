@@ -2304,6 +2304,165 @@
       "allow_extra_args": false,
       "ignore_unknown_options": false
     },
+      {
+        "path": "mco desktop",
+        "aliases": [
+          "bitcadence desktop"
+        ],
+        "anchor": "cli-mco-desktop",
+        "group": true,
+        "hidden": false,
+        "help": "Manage native desktop enrollment.",
+        "source": null,
+        "line": null,
+        "inherited_groups": [
+          "mco"
+        ],
+        "parameters": [
+          {
+            "name": "help",
+            "kind": "option",
+            "tokens": [
+              "--help"
+            ],
+            "type": "BOOLEAN",
+            "required": false,
+            "default": null,
+            "multiple": false,
+            "nargs": 1,
+            "is_flag": true,
+            "hidden": false,
+            "help": "Show this message and exit.",
+            "prompt": null,
+            "envvar": null,
+            "choices": null,
+            "min": null,
+            "max": null,
+            "path_exists": null,
+            "path_readable": null,
+            "path_writable": null,
+            "anchor": "cli-mco-desktop-param-help"
+          }
+        ],
+        "allow_extra_args": false,
+        "ignore_unknown_options": false
+      },
+      {
+        "path": "mco desktop enroll",
+        "aliases": [
+          "bitcadence desktop enroll"
+        ],
+        "anchor": "cli-mco-desktop-enroll",
+        "group": false,
+        "hidden": false,
+        "help": "Create a desktop identity and save its credential in Windows Credential Manager.",
+        "source": "src/mco/desktop/enrollment.py",
+        "line": 84,
+        "inherited_groups": [
+          "mco",
+          "mco desktop"
+        ],
+        "parameters": [
+          {
+            "name": "as_json",
+            "kind": "option",
+            "tokens": [
+              "--json"
+            ],
+            "type": "BOOLEAN",
+            "required": false,
+            "default": false,
+            "multiple": false,
+            "nargs": 1,
+            "is_flag": true,
+            "hidden": false,
+            "help": "Emit a credential-free JSON receipt.",
+            "prompt": null,
+            "envvar": null,
+            "choices": null,
+            "min": null,
+            "max": null,
+            "path_exists": null,
+            "path_readable": null,
+            "path_writable": null,
+            "anchor": "cli-mco-desktop-enroll-param-as-json"
+          },
+          {
+            "name": "gateway",
+            "kind": "option",
+            "tokens": [
+              "--gateway"
+            ],
+            "type": "TEXT",
+            "required": false,
+            "default": null,
+            "multiple": false,
+            "nargs": 1,
+            "is_flag": false,
+            "hidden": false,
+            "help": "Gateway origin. Defaults to configured gateway.",
+            "prompt": null,
+            "envvar": null,
+            "choices": null,
+            "min": null,
+            "max": null,
+            "path_exists": null,
+            "path_readable": null,
+            "path_writable": null,
+            "anchor": "cli-mco-desktop-enroll-param-gateway"
+          },
+          {
+            "name": "org",
+            "kind": "option",
+            "tokens": [
+              "--org"
+            ],
+            "type": "TEXT",
+            "required": false,
+            "default": "default",
+            "multiple": false,
+            "nargs": 1,
+            "is_flag": false,
+            "hidden": false,
+            "help": "Configured gateway organization.",
+            "prompt": null,
+            "envvar": null,
+            "choices": null,
+            "min": null,
+            "max": null,
+            "path_exists": null,
+            "path_readable": null,
+            "path_writable": null,
+            "anchor": "cli-mco-desktop-enroll-param-org"
+          },
+          {
+            "name": "help",
+            "kind": "option",
+            "tokens": [
+              "--help"
+            ],
+            "type": "BOOLEAN",
+            "required": false,
+            "default": null,
+            "multiple": false,
+            "nargs": 1,
+            "is_flag": true,
+            "hidden": false,
+            "help": "Show this message and exit.",
+            "prompt": null,
+            "envvar": null,
+            "choices": null,
+            "min": null,
+            "max": null,
+            "path_exists": null,
+            "path_readable": null,
+            "path_writable": null,
+            "anchor": "cli-mco-desktop-enroll-param-help"
+          }
+        ],
+        "allow_extra_args": false,
+        "ignore_unknown_options": false
+      },
     {
       "path": "mco doctor",
       "aliases": [
