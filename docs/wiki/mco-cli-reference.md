@@ -677,9 +677,7 @@ Manage enrollment for the native Windows desktop. Run `bitcadence desktop enroll
 
 Create a read-only desktop identity in the configured gateway registry and save its token in the current user's Windows Credential Manager.
 
-```powershell
-bitcadence desktop enroll --json --gateway https://gateway.example > desktop-enrollment.json
-```
+Run `bitcadence desktop enroll --json --gateway https://gateway.example`. Append `> desktop-enrollment.json` in your shell to save the receipt.
 
 The JSON receipt contains the identity and scope. Run enrollment under the same Windows account as the desktop and redirect stdout. Save the receipt to identify the prior registration for revocation after re-enrollment.
 

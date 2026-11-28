@@ -1185,8 +1185,7 @@
 <p><a id="cli-mco-desktop-enroll"></a></p>
 <h2 id="mco-desktop-enroll"><code>mco desktop enroll</code></h2>
 <p>Create a read-only desktop identity in the configured gateway registry and save its token in the current user's Windows Credential Manager.</p>
-<pre><code class="language-powershell">bitcadence desktop enroll --json --gateway https://gateway.example &gt; desktop-enrollment.json
-</code></pre>
+<p>Run <code>bitcadence desktop enroll --json --gateway https://gateway.example</code>. Append <code>&gt; desktop-enrollment.json</code> in your shell to save the receipt.</p>
 <p>The JSON receipt contains the identity and scope. Run enrollment under the same Windows account as the desktop and redirect stdout. Save the receipt to identify the prior registration for revocation after re-enrollment.</p>
 <table>
 <thead>
