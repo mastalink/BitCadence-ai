@@ -153,10 +153,13 @@ name = "bcd-runtime-client"
 version = "0.1.0"
 dependencies = [
  "hmac",
+ "libc",
  "reqwest",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

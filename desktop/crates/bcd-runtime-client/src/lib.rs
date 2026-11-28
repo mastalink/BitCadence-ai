@@ -1,7 +1,8 @@
 //! Native-only client for the per-user runtime control API.
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 
 use std::{
+    fs::OpenOptions,
     io::Read,
     net::Ipv4Addr,
     path::{Path, PathBuf},
@@ -12,6 +13,9 @@ use hmac::{Hmac, Mac};
 use reqwest::{redirect::Policy, Client, RequestBuilder};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use sha2::Sha256;
+
+#[cfg(windows)]
+mod token_windows;
 
 const RUNTIME_STATUS: &str = "/v1/runtime";
 
@@ -98,29 +102,50 @@ impl RuntimeClient {
 }
 
 fn read_token(path: &Path) -> Result<String, RuntimeError> {
+    let mut options = OpenOptions::new();
+    options.read(true);
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        let mode = path
-            .metadata()
-            .map_err(|_| RuntimeError::CredentialUnavailable)?
-            .permissions()
-            .mode();
-        if mode & 0o077 != 0 {
-            return Err(RuntimeError::CredentialUnavailable);
-        }
+        use std::os::unix::fs::OpenOptionsExt;
+        // Nonblocking open lets validation reject special files such as FIFOs.
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     }
-    // On Windows the runtime creates and restricts this file to the current user SID.
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    let file = options
+        .open(path)
+        .map_err(|_| RuntimeError::CredentialUnavailable)?;
+    if !is_private_token(&file) {
+        return Err(RuntimeError::CredentialUnavailable);
+    }
+
     let mut token = String::new();
-    std::fs::File::open(path)
-        .map_err(|_| RuntimeError::CredentialUnavailable)?
-        .take(513)
+    file.take(513)
         .read_to_string(&mut token)
         .map_err(|_| RuntimeError::CredentialUnavailable)?;
     if token.trim().is_empty() || token.len() > 512 {
         return Err(RuntimeError::CredentialUnavailable);
     }
     Ok(token)
+}
+
+#[cfg(unix)]
+fn is_private_token(file: &std::fs::File) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    file.metadata()
+        .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o077 == 0)
+}
+
+#[cfg(windows)]
+use token_windows::is_private_token;
+
+#[cfg(not(any(unix, windows)))]
+fn is_private_token(_: &std::fs::File) -> bool {
+    false
 }
 
 fn sign(
@@ -186,5 +211,98 @@ mod tests {
             serde_json::to_value(status).unwrap(),
             serde_json::json!({"state":"running","maintenance":false,"stop_active":false})
         );
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+    use std::{fs, os::windows::fs::symlink_file, process::Command};
+
+    const TOKEN: &str = "example-token\n";
+
+    fn current_sid() -> String {
+        let output = Command::new("whoami")
+            .args(["/user", "/fo", "csv", "/nh"])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let row = String::from_utf8_lossy(&output.stdout);
+        let (_, sid) = row.trim().rsplit_once(',').unwrap();
+        let sid = sid.trim_matches('"');
+        assert!(sid.starts_with("S-1-"));
+        format!("*{sid}")
+    }
+
+    fn icacls(path: &Path, args: &[&str]) -> String {
+        let output = Command::new("icacls")
+            .arg(path)
+            .args(args)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success(),
+            "{stdout}{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        stdout.into_owned()
+    }
+
+    fn owner_only_token(path: &Path) {
+        fs::write(path, TOKEN).unwrap();
+        let sid = current_sid();
+        icacls(path, &["/grant:r", &format!("{sid}:F"), "/inheritance:r"]);
+        icacls(path, &["/setowner", &sid]);
+    }
+
+    #[test]
+    fn accepts_owner_only_token() {
+        let temp = tempfile::tempdir().unwrap();
+        let token = temp.path().join("agentd.token");
+        owner_only_token(&token);
+        assert_eq!(read_token(&token).as_deref(), Ok(TOKEN));
+    }
+
+    #[test]
+    fn rejects_everyone_read_access() {
+        let temp = tempfile::tempdir().unwrap();
+        let token = temp.path().join("agentd.token");
+        owner_only_token(&token);
+        icacls(&token, &["/grant", "*S-1-1-0:R"]);
+        assert_eq!(read_token(&token), Err(RuntimeError::CredentialUnavailable));
+    }
+
+    #[test]
+    fn rejects_inherited_users_access() {
+        let temp = tempfile::tempdir().unwrap();
+        let sid = current_sid();
+        icacls(
+            temp.path(),
+            &[
+                "/grant:r",
+                &format!("{sid}:(OI)(CI)F"),
+                "*S-1-5-32-545:(OI)(CI)R",
+                "/inheritance:r",
+            ],
+        );
+        let token = temp.path().join("agentd.token");
+        fs::write(&token, TOKEN).unwrap();
+        icacls(&token, &["/setowner", &sid]);
+        assert!(icacls(&token, &[])
+            .lines()
+            .any(|line| line.contains("(I)(R)")));
+        assert_eq!(read_token(&token), Err(RuntimeError::CredentialUnavailable));
+    }
+
+    #[test]
+    fn rejects_symlink_to_owner_only_token() {
+        let temp = tempfile::tempdir().unwrap();
+        let token = temp.path().join("target.token");
+        owner_only_token(&token);
+        assert_eq!(read_token(&token).as_deref(), Ok(TOKEN));
+        let link = temp.path().join("agentd.token");
+        symlink_file(&token, &link).unwrap();
+        assert_eq!(read_token(&link), Err(RuntimeError::CredentialUnavailable));
     }
 }
