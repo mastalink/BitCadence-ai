@@ -1,11 +1,17 @@
 {
   "identifier": "desktop-main",
-  "description": "Allows the main webview to report paint and read typed status.",
+  "description": "Allows the main webview to report paint, read typed status, and use the typed shell commands.",
   "webviews": ["main"],
   "permissions": [
     "allow-report-first-paint",
     "allow-runtime-status",
     "allow-gateway-job-sample",
-    "allow-gateway-next-event"
+    "allow-gateway-next-event",
+    "allow-next-navigation",
+    "allow-notify",
+    "allow-integration-status",
+    "allow-set-link-handler",
+    "allow-set-native-notifications",
+    "allow-set-close-to-tray"
   ]
 }

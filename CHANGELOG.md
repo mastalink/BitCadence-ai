@@ -5,6 +5,9 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com); ver
 ## [Unreleased]
 
 ### Added
+- Desktop design system and shell: brand tokens and fonts, light and dark,
+  plain and expert wording, Ctrl+K command palette, notifications, tray, and
+  `bitcadence://` deep links. Windows integrations are opt-in and per user.
 - NVIDIA NIM worker (`python -m mco.workers.nim`): runs governed jobs on
   NVIDIA's hosted API catalog or a self-hosted NIM container, streams with a
   lease check between chunks, and records the model in the handoff. Guide:

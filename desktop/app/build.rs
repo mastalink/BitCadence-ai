@@ -5,6 +5,12 @@ fn main() {
             "runtime_status",
             "gateway_job_sample",
             "gateway_next_event",
+            "next_navigation",
+            "notify",
+            "integration_status",
+            "set_link_handler",
+            "set_native_notifications",
+            "set_close_to_tray",
         ]),
     ))
     .expect("validate desktop configuration");

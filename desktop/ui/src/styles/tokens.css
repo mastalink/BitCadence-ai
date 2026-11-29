@@ -1,0 +1,48 @@
+/* Brand tokens. Light values are the ones in website/index.html (checked by tokens.test.ts).
+   Orange means "a person is needed"; `pnpm lint:orange` keeps it that way. */
+@font-face { font-family: "Fraunces"; font-style: normal; font-weight: 300; font-display: swap; src: url("../../../../website/fonts/Fraunces-normal-300.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 400; font-display: swap; src: url("../../../../website/fonts/Inter-normal-400.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 500; font-display: swap; src: url("../../../../website/fonts/Inter-normal-500.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 600; font-display: swap; src: url("../../../../website/fonts/Inter-normal-600.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("../../../../website/fonts/JetBrainsMono-normal-400.woff2") format("woff2"); }
+
+:root {
+  --paper: #faf9f5;
+  --ink: #1c1b18;
+  --mute: #6b675c;
+  --line: #e4e0d3;
+  --indigo: #4a4ac4;
+  --brass: #b88a1f;
+  --brass-ink: #8f6a12;
+  --orange: #ff7a18;
+  --night: #14130f;
+  --serif: "Fraunces", Georgia, serif;
+  --sans: "Inter", system-ui, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+
+  /* Roles: components use these, so a theme only changes the roles. */
+  --bg: var(--paper);
+  --card: #ffffff;
+  --text: var(--ink);
+  --text-mute: var(--mute);
+  --border: var(--line);
+  --accent: var(--indigo);
+  --accent-text: var(--paper);
+  --accent-soft: #ececf9;
+  --eyebrow: var(--brass-ink);
+  --radius: 14px;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg: var(--night);
+  --card: #1d1c16;
+  --text: #ece8da;
+  --text-mute: #a9a496;
+  --border: #3a382f;
+  --accent: #a9a9f2;
+  --accent-text: var(--night);
+  --accent-soft: #2a2940;
+  --eyebrow: var(--brass);
+  color-scheme: dark;
+}

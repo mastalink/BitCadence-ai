@@ -20,9 +20,44 @@ test("isolation validates the native paint report", () => {
   expect(() => validate({ ...report, payload: { ...report.payload, firstPaintMs: 15 } })).toThrow("Desktop IPC request denied");
 });
 
+test("isolation allows only the typed shell commands", () => {
+  const validate = loadIsolation();
+  for (const cmd of ["set_link_handler", "set_native_notifications", "set_close_to_tray"]) {
+    const request = { cmd, payload: { enabled: false } };
+    expect(validate(request)).toBe(request);
+    for (const payload of [{}, { enabled: "true" }, { enabled: true, path: "x" }, { other: true }, [true], null]) {
+      expect(() => validate({ cmd, payload })).toThrow("Desktop IPC request denied");
+    }
+  }
+  for (const kind of ["runtime_connected", "runtime_disconnected", "stop_active", "maintenance", "test"]) {
+    const request = { cmd: "notify", payload: { kind } };
+    expect(validate(request)).toBe(request);
+  }
+  for (const payload of [{}, { kind: "custom" }, { kind: ["test"] }, { kind: "test", body: "x" }, { title: "x" }, null]) {
+    expect(() => validate({ cmd: "notify", payload })).toThrow("Desktop IPC request denied");
+  }
+});
+
+test("every command the app registers is covered by the hook and the capability", () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const registered = /generate_handler!\[([\s\S]*?)\]/.exec(read("../../app/src/main.rs"))![1]
+    .split(",")
+    .map((name) => name.trim().replace("shell::", ""))
+    .filter(Boolean);
+  const hook = read("../../app/isolation/validate.js");
+  const capability = JSON.parse(read("../../app/capabilities/main.json")) as { permissions: string[] };
+  const build = read("../../app/build.rs");
+  for (const name of registered) {
+    expect(hook, name).toContain(`"${name}"`);
+    expect(build, name).toContain(`"${name}"`);
+  }
+  // Nothing beyond the app's own commands is granted: no core or plugin permissions.
+  expect(capability.permissions.sort()).toEqual(registered.map((name) => `allow-${name.replaceAll("_", "-")}`).sort());
+});
+
 test("isolation allows only argument-free native reads", () => {
   const validate = loadIsolation();
-  for (const cmd of ["runtime_status", "gateway_job_sample", "gateway_next_event"]) {
+  for (const cmd of ["runtime_status", "gateway_job_sample", "gateway_next_event", "next_navigation", "integration_status"]) {
     const request = { cmd, payload: {} };
     expect(validate(request)).toBe(request);
     expect(() => validate({ cmd, payload: { method: "POST" } })).toThrow("Desktop IPC request denied");
