@@ -33,6 +33,8 @@ jobs:
       - name: Frontend checks and build
         working-directory: desktop/ui
         run: pnpm install --frozen-lockfile && pnpm typecheck && pnpm test && pnpm build
+      - name: Check built UI assets
+        run: python tests/check_ui_assets.py
       - name: Rust checks
         run: cargo fmt --all --check && cargo clippy --locked --workspace --all-targets -- -D warnings && cargo test --locked --workspace
       - name: Tauri release build

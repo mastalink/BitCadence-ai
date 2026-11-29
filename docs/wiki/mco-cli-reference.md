@@ -42,6 +42,8 @@ This reference covers every registered command and group recursively, every posi
 - [mco connect](#cli-mco-connect) — Connect an AI app to BitCadence.
 - [mco connectors](#cli-mco-connectors) — List configured enterprise connectors and their health (via the gateway).
 - [mco deregister](#cli-mco-deregister) — Remove an agent registration. Its token stops working immediately.
+- [mco desktop](#cli-mco-desktop) — Manage native desktop enrollment.
+  - [mco desktop enroll](#cli-mco-desktop-enroll) — Create and save a scoped desktop identity.
 - [mco doctor](#cli-mco-doctor) — Diagnose an install end to end: Python, config, secret store, database, gateway, agents, vendor CLIs. Exit code 1 if anything is broken.
 - [mco duplicates](#cli-mco-duplicates) — List other jobs that look like the same work as this one.
 - [mco edition](#cli-mco-edition) — Show the active edition (community/team/enterprise) and feature matrix.
@@ -660,6 +662,31 @@ Implementation: [src/mco/cli.py:3108](../../src/mco/cli.py#L3108). Global/group 
 | <a id="cli-mco-deregister-param-instance-id"></a>`INSTANCE_ID` (positional) | TEXT; required | required | Instance ID of the agent to remove. |
 | <a id="cli-mco-deregister-param-yes"></a>`--yes` / `-y` | BOOLEAN; flag; optional | `false` | Skip the confirmation prompt. |
 | <a id="cli-mco-deregister-param-help"></a>`--help` | BOOLEAN; flag; optional | not set | Show this message and exit. |
+
+<a id="cli-mco-desktop"></a>
+## `mco desktop`
+
+Manage enrollment for the native Windows desktop. Run `bitcadence desktop enroll --help` to see enrollment options.
+
+| Argument / option | Type and requirement | Default | Meaning / constraints |
+|---|---|---|---|
+| <a id="cli-mco-desktop-param-help"></a>`--help` | BOOLEAN; flag; optional | not set | Show this message and exit. |
+
+<a id="cli-mco-desktop-enroll"></a>
+## `mco desktop enroll`
+
+Create a read-only desktop identity in the configured gateway registry and save its token in the current user's Windows Credential Manager.
+
+Run `bitcadence desktop enroll --json --gateway https://gateway.example`. Append `> desktop-enrollment.json` in your shell to save the receipt.
+
+The JSON receipt contains the identity and scope. Run enrollment under the same Windows account as the desktop and redirect stdout. Save the receipt to identify the prior registration for revocation after re-enrollment.
+
+| Argument / option | Type and requirement | Default | Meaning / constraints |
+|---|---|---|---|
+| <a id="cli-mco-desktop-enroll-param-as-json"></a>`--json` | BOOLEAN; flag; required for enrollment | `false` | Write a credential-free receipt to redirected stdout. |
+| <a id="cli-mco-desktop-enroll-param-gateway"></a>`--gateway` | TEXT; optional | Configured gateway | Gateway origin. HTTPS is required outside loopback. |
+| <a id="cli-mco-desktop-enroll-param-org"></a>`--org` | TEXT; optional | `default` | Configured gateway organization. |
+| <a id="cli-mco-desktop-enroll-param-help"></a>`--help` | BOOLEAN; flag; optional | not set | Show this message and exit. |
 
 <a id="cli-mco-doctor"></a>
 ## `mco doctor`
