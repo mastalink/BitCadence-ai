@@ -1,6 +1,24 @@
 # BitCadence Desktop
 
-The Tauri 2 desktop is a Windows client built from a local React app. Native IPC exposes runtime status, Machine data and controls, a bounded recent job count, gateway activity, and the shell commands below.
+The Tauri 2 desktop is a Windows client built from a local React app. Native IPC exposes runtime status, Machine data and controls, typed reads of the job board, gateway activity, and the shell commands below.
+
+## Screens
+
+Now, Jobs, Approvals and Activity are one UI with two transports (`ui/src/core/transport.ts`):
+
+| | Desktop | Web (`/app`) |
+| --- | --- | --- |
+| Entry point | `ui/src/main.tsx` | `ui/src/main.web.tsx` |
+| Reads | Native IPC through the `bcd-gateway` allowlist | Same-origin HTTP |
+| Sign-in | Credential held natively; never in the webview | Gateway session cookie, or the access token saved for this gateway (shared with `/console`) |
+| Decisions | None: the identity is read-only | Approve, reject, retry and cancel, checked by the gateway |
+| Updates | Gateway events; read every 10 s while connected | WebSocket; read every 30 s while connected |
+
+When the push channel is down, both read every 4 s and say so on screen. The job list covers the 500 most recent jobs; the approval queue is read separately.
+
+[Machine](#machine) is desktop only; the web build says so.
+
+`pnpm build:web` writes the web build to `src/mco/static/app/`, which is committed and shipped as package data. Rebuild and commit it with any UI change; CI fails when it is stale. `/console` is a separate, unchanged page.
 
 ## Shell
 
@@ -26,7 +44,18 @@ bitcadence desktop enroll --json --gateway https://gateway.example > desktop-enr
 
 Redirect stdout to receive the JSON receipt, which identifies the new desktop agent and its read-only scopes. The CLI saves the gateway origin and token in the Windows generic credential named `BitCadence Desktop Gateway`. Enrollment creates a fresh identity. Keep the receipt so the prior identity can be revoked after re-enrollment or rollback. Desktops enrolled before R1-05 need to re-enroll for the `agents:read` scope used by Machine.
 
-The gateway bridge accepts HTTP `GET /api/jobs` with a fixed bounded query, `GET /api/agents` for presence, and WebSocket `/ws/broadcast`. The socket follows the gateway's existing per-identity routing. Each activity read checks the credential store and reconnects if the active credential changed. The webview receives an activity or idle value and never receives raw messages.
+The gateway bridge accepts only these, and nothing that writes:
+
+| Method | Path | Query |
+| --- | --- | --- |
+| GET | `/api/jobs` | `compact=true&limit=500` |
+| GET | `/api/agents` | |
+| GET | `/api/jobs/approval-view` | |
+| GET | `/api/events` | `limit=200` |
+| GET | `/api/jobs/<job uuid>/events` | |
+| WebSocket | `/ws/broadcast` | |
+
+Responses are size-bounded, projected to a fixed set of fields with gateway tokens removed (`crates/bcd-gateway/src/project.rs`), and only then handed to the webview. The socket follows the gateway's existing per-identity routing. Each activity read checks the credential store and reconnects if the active credential changed. The webview receives an activity or idle value and never receives raw messages.
 
 ## Machine
 
@@ -57,7 +86,8 @@ pnpm install --frozen-lockfile && pnpm typecheck && pnpm test && pnpm build
 Pop-Location
 python tests/check_ui_assets.py
 Push-Location ui
-pnpm lint:orange && pnpm test:a11y   # needs Microsoft Edge; snapshots land in ui/e2e-results/
+# needs Microsoft Edge, and Python with the gateway's dependencies; snapshots land in ui/e2e-results/
+pnpm build:web && pnpm lint:orange && pnpm test:a11y
 Pop-Location
 cargo fmt --all --check && cargo clippy --locked --workspace --all-targets -- -D warnings && cargo test --locked --workspace
 Push-Location app

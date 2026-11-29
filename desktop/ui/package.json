@@ -10,7 +10,8 @@
     "test": "vitest run",
     "lint:orange": "node scripts/lint-orange.mjs",
     "test:a11y": "playwright test",
-    "build": "vite build"
+    "build": "vite build",
+    "build:web": "vite build --mode web"
   },
   "dependencies": {
     "@tauri-apps/api": "2.12.5",

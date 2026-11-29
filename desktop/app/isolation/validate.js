@@ -6,7 +6,9 @@ window.__TAURI_ISOLATION_HOOK__ = (message) => {
     "runtime_status",
     "machine_overview",
     "machine_inventory",
-    "gateway_job_sample",
+    "gateway_jobs",
+    "gateway_approvals",
+    "gateway_events",
     "gateway_next_event",
     "next_navigation",
     "integration_status",
@@ -14,6 +16,7 @@ window.__TAURI_ISOLATION_HOOK__ = (message) => {
   const switches = ["set_link_handler", "set_native_notifications", "set_close_to_tray"];
   const notices = ["runtime_connected", "runtime_disconnected", "stop_active", "maintenance", "test"];
   const controls = ["stop", "enter_maintenance", "leave_maintenance"];
+  const jobId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   if (noArguments.includes(cmd)) {
     if (payload == null || (isRecord && Object.keys(payload).length === 0)) {
       return message;
@@ -24,6 +27,10 @@ window.__TAURI_ISOLATION_HOOK__ = (message) => {
     }
   } else if (switches.includes(cmd)) {
     if (only("enabled") && typeof payload.enabled === "boolean") {
+      return message;
+    }
+  } else if (cmd === "gateway_job_events") {
+    if (only("jobId") && typeof payload.jobId === "string" && jobId.test(payload.jobId)) {
       return message;
     }
   } else if (cmd === "notify") {

@@ -1,3 +1,5 @@
+import type { Link } from "./core/board";
+import type { FailureKind } from "./core/transport";
 import type { Health, NoticeKind } from "./health";
 import type { Tone } from "./prefs";
 import type { Page } from "./route";
@@ -17,7 +19,42 @@ type Status = { title: string; detail: string };
 type Copy = {
   pages: Record<Page, string>;
   status: Record<Health, Status>;
-  linkedJob: string;
+};
+
+export const LINKS: Record<Tone, Record<Link, string>> = {
+  plain: { connecting: "Connecting…", live: "Updating as things happen.", polling: "Checking every few seconds." },
+  expert: {
+    connecting: "Opening the event channel…",
+    live: "Event channel up; polling as a safety net.",
+    polling: "Event channel down; polling every 4 s.",
+  },
+};
+
+type Text = string | { desktop: string; web: string };
+
+export const FAILURES: Record<Tone, Record<FailureKind, Text>> = {
+  plain: {
+    not_enrolled: "This desktop isn’t connected to a gateway yet.",
+    signed_out: {
+      desktop: "The gateway no longer accepts this desktop. Connect it again.",
+      web: "You are not signed in to this gateway.",
+    },
+    denied: "You don’t have permission for that.",
+    unavailable: "The gateway can’t be reached right now. Trying again.",
+    rejected: "The gateway didn’t accept the request.",
+    invalid: "The gateway sent an answer this app can’t read.",
+  },
+  expert: {
+    not_enrolled: "No gateway credential. Run `bitcadence desktop enroll --json` with stdout redirected.",
+    signed_out: {
+      desktop: "The desktop identity was refused (401/403). Enroll again and revoke the old identity.",
+      web: "401: no valid session or access token for this gateway.",
+    },
+    denied: "403: the identity lacks the required scope or role.",
+    unavailable: "Gateway unreachable or failing. Retrying.",
+    rejected: "The gateway refused the request.",
+    invalid: "Unreadable or oversized gateway response.",
+  },
 };
 
 export const COPY: Record<Tone, Copy> = {
@@ -42,7 +79,6 @@ export const COPY: Record<Tone, Copy> = {
       stop_active: { title: "Stop is on", detail: "All work is paused until a person clears stop." },
       unknown: { title: "Runtime state unclear", detail: "The runtime sent an answer this app doesn’t know." },
     },
-    linkedJob: "A link opened one job. Its details arrive in a later update.",
   },
   expert: {
     pages: {
@@ -65,7 +101,6 @@ export const COPY: Record<Tone, Copy> = {
       stop_active: { title: "Stop is on", detail: "Global STOP: no spawns, schedule fires or external side effects." },
       unknown: { title: "Runtime state unclear", detail: "Unrecognized state from the runtime." },
     },
-    linkedJob: "Deep link target job:",
   },
 };
 

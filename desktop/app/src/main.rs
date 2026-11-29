@@ -10,7 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use bcd_gateway::{Events, Gateway, GatewayError, GatewayEvent, JobSample};
+use bcd_gateway::{Approvals, Event, Events, Gateway, GatewayError, GatewayEvent, Job};
 use bcd_runtime_client::{RuntimeClient, RuntimeError, RuntimeStatus};
 use tauri::Manager;
 use tokio::sync::Mutex;
@@ -34,16 +34,37 @@ async fn runtime_status(
         .await
 }
 
+impl NativeClients {
+    fn gateway(&self) -> Result<&Gateway, GatewayError> {
+        self.gateway.as_ref().map_err(|error| *error)
+    }
+}
+
 #[tauri::command]
-async fn gateway_job_sample(
+async fn gateway_jobs(clients: tauri::State<'_, NativeClients>) -> Result<Vec<Job>, GatewayError> {
+    clients.gateway()?.jobs().await
+}
+
+#[tauri::command]
+async fn gateway_approvals(
     clients: tauri::State<'_, NativeClients>,
-) -> Result<JobSample, GatewayError> {
-    clients
-        .gateway
-        .as_ref()
-        .map_err(|error| *error)?
-        .job_sample()
-        .await
+) -> Result<Approvals, GatewayError> {
+    clients.gateway()?.approvals().await
+}
+
+#[tauri::command]
+async fn gateway_events(
+    clients: tauri::State<'_, NativeClients>,
+) -> Result<Vec<Event>, GatewayError> {
+    clients.gateway()?.events().await
+}
+
+#[tauri::command]
+async fn gateway_job_events(
+    clients: tauri::State<'_, NativeClients>,
+    job_id: String,
+) -> Result<Vec<Event>, GatewayError> {
+    clients.gateway()?.job_events(&job_id).await
 }
 
 #[tauri::command]
@@ -157,7 +178,10 @@ fn main() {
             machine::machine_overview,
             machine::machine_inventory,
             machine::machine_control,
-            gateway_job_sample,
+            gateway_jobs,
+            gateway_approvals,
+            gateway_events,
+            gateway_job_events,
             gateway_next_event,
             shell::next_navigation,
             shell::notify,

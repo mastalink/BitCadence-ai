@@ -2,6 +2,7 @@
 #![deny(unsafe_code)]
 
 mod credentials;
+mod project;
 #[cfg(test)]
 mod tests;
 
@@ -9,8 +10,10 @@ use std::time::Duration;
 
 use credentials::Credential;
 use futures_util::{SinkExt, StreamExt};
+use project::Scrub;
 use reqwest::{redirect::Policy, Url};
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde_json::Value;
 use tokio::{net::TcpStream, time::timeout};
 use tokio_tungstenite::{
     connect_async_with_config,
@@ -18,12 +21,22 @@ use tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream,
 };
 
+pub use project::{Approvals, Event, Job};
+
 const JOBS: &str = "/api/jobs";
 const AGENTS: &str = "/api/agents";
+const APPROVALS: &str = "/api/jobs/approval-view";
+const EVENTS: &str = "/api/events";
+const JOB_LIMIT: &str = "500";
+const EVENT_LIMIT: &str = "200";
 const BROADCAST: &str = "/ws/broadcast";
 const IO_TIMEOUT: Duration = Duration::from_secs(8);
 const EVENT_WAIT: Duration = Duration::from_secs(3);
-const MAX_DOCUMENT: usize = 1024 * 1024;
+/// One push frame.
+const MAX_FRAME: usize = 1024 * 1024;
+/// One list read: a full job window with its prompts.
+const MAX_DOCUMENT: usize = 16 * 1024 * 1024;
+const READ_TIMEOUT: Duration = Duration::from_secs(20);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -37,22 +50,38 @@ pub enum GatewayError {
 }
 
 #[derive(Debug, Eq, PartialEq, Serialize)]
-pub struct JobSample {
-    pub recent_jobs: usize,
-}
-
-#[derive(Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GatewayEvent {
     Activity,
     Idle,
 }
 
+/// The whole gateway surface of the desktop: five reads and one push channel. Nothing writes.
 fn allowed(method: &str, raw_path: &str) -> bool {
-    matches!(
-        (method, raw_path),
-        ("GET", JOBS | AGENTS) | ("WS", BROADCAST)
-    )
+    match method {
+        "GET" => matches!(raw_path, JOBS | AGENTS | APPROVALS | EVENTS) || is_job_events(raw_path),
+        "WS" => raw_path == BROADCAST,
+        _ => false,
+    }
+}
+
+/// Exactly `/api/jobs/<lowercase uuid>/events`.
+fn is_job_events(raw_path: &str) -> bool {
+    raw_path
+        .strip_prefix("/api/jobs/")
+        .and_then(|rest| rest.strip_suffix("/events"))
+        .is_some_and(is_uuid)
+}
+
+fn is_uuid(value: &str) -> bool {
+    value.len() == 36
+        && value.bytes().enumerate().all(|(index, byte)| {
+            if matches!(index, 8 | 13 | 18 | 23) {
+                byte == b'-'
+            } else {
+                matches!(byte, b'0'..=b'9' | b'a'..=b'f')
+            }
+        })
 }
 
 fn endpoint(origin: &str, method: &str, raw_path: &str) -> Result<Url, GatewayError> {
@@ -111,27 +140,83 @@ impl Gateway {
         Ok(Self { http })
     }
 
-    pub async fn job_sample(&self) -> Result<JobSample, GatewayError> {
-        #[derive(Deserialize)]
-        struct Job {}
-        let jobs: Vec<Job> = self
-            .read(JOBS, &[("compact", "true"), ("limit", "100")])
-            .await?;
-        Ok(JobSample {
-            recent_jobs: jobs.len(),
-        })
+    pub async fn jobs(&self) -> Result<Vec<Job>, GatewayError> {
+        let credential = credentials::read()?;
+        self.jobs_with(&credential).await
+    }
+
+    pub async fn approvals(&self) -> Result<Approvals, GatewayError> {
+        let credential = credentials::read()?;
+        self.approvals_with(&credential).await
+    }
+
+    pub async fn events(&self) -> Result<Vec<Event>, GatewayError> {
+        let credential = credentials::read()?;
+        self.events_with(&credential, EVENTS, &[("limit", EVENT_LIMIT)])
+            .await
+    }
+
+    /// `job_id` comes from the renderer; the route gate accepts it only as a canonical UUID.
+    pub async fn job_events(&self, job_id: &str) -> Result<Vec<Event>, GatewayError> {
+        if !is_uuid(job_id) {
+            return Err(GatewayError::Denied);
+        }
+        let credential = credentials::read()?;
+        self.events_with(&credential, &format!("{JOBS}/{job_id}/events"), &[])
+            .await
     }
 
     pub async fn presence(&self) -> Result<Vec<AgentPresence>, GatewayError> {
-        self.read(AGENTS, &[]).await
+        let credential = credentials::read()?;
+        self.get(&credential, AGENTS, &[]).await
     }
 
-    async fn read<T: serde::de::DeserializeOwned>(
+    async fn jobs_with(&self, credential: &Credential) -> Result<Vec<Job>, GatewayError> {
+        let query = [("compact", "true"), ("limit", JOB_LIMIT)];
+        let rows: Vec<Value> = self.get(credential, JOBS, &query).await?;
+        let scrub = Scrub {
+            secret: &credential.token,
+        };
+        Ok(rows.iter().map(|row| scrub.job(row)).collect())
+    }
+
+    async fn approvals_with(&self, credential: &Credential) -> Result<Approvals, GatewayError> {
+        #[derive(Deserialize)]
+        struct View {
+            jobs: Vec<Value>,
+            #[serde(default)]
+            truncated: bool,
+        }
+        let view: View = self.get(credential, APPROVALS, &[]).await?;
+        let scrub = Scrub {
+            secret: &credential.token,
+        };
+        Ok(Approvals {
+            jobs: view.jobs.iter().map(|row| scrub.job(row)).collect(),
+            truncated: view.truncated,
+        })
+    }
+
+    async fn events_with(
         &self,
+        credential: &Credential,
+        path: &str,
+        query: &[(&str, &str)],
+    ) -> Result<Vec<Event>, GatewayError> {
+        let rows: Vec<Value> = self.get(credential, path, query).await?;
+        let scrub = Scrub {
+            secret: &credential.token,
+        };
+        Ok(rows.iter().map(|row| scrub.event(row)).collect())
+    }
+
+    /// The only HTTP request this bridge makes: an allowlisted GET with a bounded response.
+    async fn get<T: DeserializeOwned>(
+        &self,
+        credential: &Credential,
         path: &str,
         query: &[(&str, &str)],
     ) -> Result<T, GatewayError> {
-        let credential = credentials::read()?;
         let mut url = endpoint(&credential.origin, "GET", path)?;
         if !query.is_empty() {
             url.query_pairs_mut().extend_pairs(query);
@@ -139,12 +224,15 @@ impl Gateway {
         let mut response = self
             .http
             .get(url)
+            .timeout(READ_TIMEOUT)
             .bearer_auth(&credential.token)
             .send()
             .await
             .map_err(|_| GatewayError::Unavailable)?;
-        if !response.status().is_success() {
-            return Err(GatewayError::Rejected);
+        match response.status().as_u16() {
+            200..=299 => {}
+            401 | 403 => return Err(GatewayError::Rejected),
+            _ => return Err(GatewayError::Unavailable),
         }
         let mut document = Vec::new();
         while let Some(chunk) = response
@@ -234,8 +322,8 @@ struct AuthResult {
 async fn connect(credential: &Credential) -> Result<Socket, GatewayError> {
     let url = endpoint(&credential.origin, "WS", BROADCAST)?;
     let limits = WebSocketConfig::default()
-        .max_message_size(Some(MAX_DOCUMENT))
-        .max_frame_size(Some(MAX_DOCUMENT));
+        .max_message_size(Some(MAX_FRAME))
+        .max_frame_size(Some(MAX_FRAME));
     let (mut socket, _) = connect_async_with_config(url.as_str(), Some(limits), false)
         .await
         .map_err(|_| GatewayError::Unavailable)?;

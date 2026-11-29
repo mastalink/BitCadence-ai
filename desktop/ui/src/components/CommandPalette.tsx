@@ -1,14 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { filterCommands, type Action, type Command } from "../commands";
 
-type Props = { commands: Command[]; onRun: (action: Action) => void; onClose: () => void };
+type Props = {
+  commands: Command[];
+  /** Matched only once something is typed. */
+  searchable?: Command[];
+  onRun: (action: Action) => void;
+  onClose: () => void;
+};
 
 /** A modal combobox. The native dialog keeps focus inside and handles the backdrop. */
-export function CommandPalette({ commands, onRun, onClose }: Props) {
+export function CommandPalette({ commands, searchable = [], onRun, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
-  const matches = filterCommands(commands, query);
+  const matches = filterCommands(query.trim() ? [...commands, ...searchable] : commands, query);
   const active = matches[Math.min(selected, matches.length - 1)];
 
   // A layout effect: closing must happen while the dialog is still in the page, so focus returns.

@@ -1,6 +1,6 @@
 {
   "identifier": "desktop-main",
-  "description": "Allows the main webview to report paint, read typed status, and use the typed shell commands.",
+  "description": "Allows the main webview to report paint, read typed status and board data, and use the typed shell commands.",
   "webviews": ["main"],
   "permissions": [
     "allow-report-first-paint",
@@ -8,7 +8,10 @@
     "allow-machine-overview",
     "allow-machine-inventory",
     "allow-machine-control",
-    "allow-gateway-job-sample",
+    "allow-gateway-jobs",
+    "allow-gateway-approvals",
+    "allow-gateway-events",
+    "allow-gateway-job-events",
     "allow-gateway-next-event",
     "allow-next-navigation",
     "allow-notify",
