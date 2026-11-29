@@ -2,6 +2,8 @@
 #![deny(unsafe_code)]
 
 mod confirm;
+mod inventory;
+mod machine;
 mod plugins;
 mod shell;
 
@@ -19,6 +21,7 @@ struct NativeClients {
     gateway: Result<Gateway, GatewayError>,
     events: Mutex<Events>,
     runtime: Result<RuntimeClient, RuntimeError>,
+    machine_control: Mutex<()>,
 }
 
 #[tauri::command]
@@ -161,6 +164,7 @@ fn main() {
                 gateway: Gateway::new(),
                 events: Mutex::new(Events::default()),
                 runtime,
+                machine_control: Mutex::default(),
             });
             if self_test {
                 let handle = app.handle().clone();
@@ -175,6 +179,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             report_first_paint,
             runtime_status,
+            machine::machine_overview,
+            machine::machine_inventory,
+            machine::machine_control,
             gateway_jobs,
             gateway_approvals,
             gateway_events,

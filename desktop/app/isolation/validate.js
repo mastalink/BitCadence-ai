@@ -4,6 +4,8 @@ window.__TAURI_ISOLATION_HOOK__ = (message) => {
   const only = (key) => isRecord && Object.keys(payload).length === 1 && Object.hasOwn(payload, key);
   const noArguments = [
     "runtime_status",
+    "machine_overview",
+    "machine_inventory",
     "gateway_jobs",
     "gateway_approvals",
     "gateway_events",
@@ -27,6 +29,7 @@ window.__TAURI_ISOLATION_HOOK__ = (message) => {
     Object.entries(value).every(([key, item]) =>
       name.test(key) &&
       (typeof item === "boolean" || Number.isSafeInteger(item) || (typeof item === "string" && item.length <= 512)));
+  const controls = ["stop", "enter_maintenance", "leave_maintenance"];
   const jobId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   if (noArguments.includes(cmd)) {
     if (payload == null || (isRecord && Object.keys(payload).length === 0)) {
@@ -49,6 +52,10 @@ window.__TAURI_ISOLATION_HOOK__ = (message) => {
     }
   } else if (cmd === "plugin_action_result") {
     if (exactly("run") && text(payload.run, runId)) {
+      return message;
+    }
+  } else if (cmd === "machine_control") {
+    if (only("action") && controls.includes(payload.action)) {
       return message;
     }
   } else if (switches.includes(cmd)) {

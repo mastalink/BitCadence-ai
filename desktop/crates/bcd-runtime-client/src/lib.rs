@@ -2,7 +2,7 @@
 #![deny(unsafe_code)]
 
 use std::{
-    fs::OpenOptions,
+    fs::{File, OpenOptions},
     io::Read,
     net::Ipv4Addr,
     path::{Path, PathBuf},
@@ -14,8 +14,11 @@ use reqwest::{redirect::Policy, Client, RequestBuilder};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use sha2::Sha256;
 
+mod machine;
 mod owner;
 mod plugins;
+use machine::Route;
+pub use machine::{Action, LogEntry, Worker};
 pub use owner::{check_parameters, OwnerKey, OwnerSetup, SignedGrant};
 pub use plugins::{
     is_fingerprint, is_name, ActionResult, ActionSpec, FileDiff, Identity, Parameter,
@@ -36,12 +39,13 @@ pub enum RuntimeError {
     InvalidResponse,
 }
 
-#[derive(Debug, Eq, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RuntimeState {
     Starting,
     Running,
     Maintenance,
+    Quiesced,
     Stopping,
     Stopped,
     Crashed,
@@ -84,29 +88,44 @@ impl RuntimeClient {
     }
 
     pub async fn status(&self) -> Result<RuntimeStatus, RuntimeError> {
-        let mut heartbeat = Vec::new();
-        std::fs::File::open(self.home.join("runtime").join("heartbeat.json"))
-            .map_err(|_| RuntimeError::Offline)?
-            .take(1024 * 1024)
-            .read_to_end(&mut heartbeat)
-            .map_err(|_| RuntimeError::Offline)?;
+        self.call(Route::Status).await
+    }
+
+    async fn call<T: DeserializeOwned>(&self, route: Route) -> Result<T, RuntimeError> {
+        let heartbeat = read_local(&self.home.join("runtime").join("heartbeat.json"))?;
         let Heartbeat { control_port } =
             serde_json::from_slice(&heartbeat).map_err(|_| RuntimeError::Offline)?;
         if control_port == 0 {
             return Err(RuntimeError::Offline);
         }
         let base = format!("http://{}:{control_port}", Ipv4Addr::LOCALHOST);
-        let token = read_token(&self.home.join("agentd.token"))?;
+        let (method, target, token_file) = route.request();
+        let token = read_token(&self.home.join(token_file))?;
         let challenge: Challenge =
             receive(self.http.get(format!("{base}/v1/auth-challenge"))).await?;
-        let authorization = sign(token.trim(), &challenge.challenge, "GET", RUNTIME_STATUS)?;
-        receive(
-            self.http
-                .get(format!("{base}{RUNTIME_STATUS}"))
-                .header(reqwest::header::AUTHORIZATION, authorization),
-        )
-        .await
+        let authorization = sign(token.trim(), &challenge.challenge, method.as_str(), target)?;
+        let mut request = self
+            .http
+            .request(method, format!("{base}{target}"))
+            .header(reqwest::header::AUTHORIZATION, authorization);
+        if let Some(body) = route.body() {
+            request = request.json(&body);
+        }
+        receive(request).await
     }
+}
+
+fn read_local(path: &Path) -> Result<Vec<u8>, RuntimeError> {
+    let mut data = Vec::new();
+    File::open(path)
+        .map_err(|_| RuntimeError::Offline)?
+        .take(1024 * 1024 + 1)
+        .read_to_end(&mut data)
+        .map_err(|_| RuntimeError::Offline)?;
+    if data.len() > 1024 * 1024 {
+        return Err(RuntimeError::InvalidResponse);
+    }
+    Ok(data)
 }
 
 fn read_token(path: &Path) -> Result<String, RuntimeError> {

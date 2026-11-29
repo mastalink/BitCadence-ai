@@ -346,6 +346,8 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-winrt-notification",
  "tokio",
+ "toml 1.2.3+spec-1.1.0",
+ "url",
  "windows-registry",
  "windows-sys 0.61.2",
 ]
@@ -4316,6 +4318,7 @@ dependencies = [
  "libc",
  "mio",
  "pin-project-lite",
+ "signal-hook-registry",
  "socket2",
  "tokio-macros",
  "windows-sys 0.61.2",

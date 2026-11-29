@@ -5,6 +5,10 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com); ver
 ## [Unreleased]
 
 ### Added
+- Desktop Machine tab: supervised processes compared with board presence,
+  confirmed runtime stop and maintenance controls, a redacted log tail, node
+  inventory and a read-only Scheduled Tasks list. Existing desktops re-enroll
+  to add the `agents:read` scope.
 - Desktop Plugins screen: trust review with approved and current file hashes,
   approve, pause and enable, and declarative `bitcadence.view/1` views with
   JSON Pointer bindings. Approving, enabling and plugin actions are confirmed

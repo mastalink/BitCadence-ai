@@ -74,7 +74,7 @@ def test_enroll_writes_only_scoped_hash_and_safe_receipt(setup_enrollment):
     assert result.exit_code == 0, result.output
     receipt = json.loads(result.stdout)
     assert receipt == {"instance_id": receipt["instance_id"], "role": "desktop",
-                       "org_id": "default", "scopes": ["jobs:read"], "stored": True}
+                       "org_id": "default", "scopes": ["jobs:read", "agents:read"], "stored": True}
     [credential] = written
     assert credential["origin"] == "https://gateway.example"
     token = credential["token"]
@@ -82,7 +82,7 @@ def test_enroll_writes_only_scoped_hash_and_safe_receipt(setup_enrollment):
     assert token not in result.output
     assert registry.rows[receipt["instance_id"]] == {
         "instance_id": receipt["instance_id"], "role": "desktop", "org_id": "default",
-        "status": "offline", "scopes": ["jobs:read"],
+        "status": "offline", "scopes": ["jobs:read", "agents:read"],
         "auth_token_hash": hashlib.sha256(token.encode()).hexdigest(),
     }
 

@@ -160,3 +160,9 @@ test("the legacy console is still served beside the new build", async ({ page })
   expect(response?.status()).toBe(200);
   await expect(page).toHaveTitle(/BitCadence/i);
 });
+
+test("the web build offers no machine controls", async ({ page }) => {
+  await open(page, "#/machine");
+  await expect(page.getByRole("heading", { name: "Desktop only" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Stop runtime|maintenance/ })).toHaveCount(0);
+});

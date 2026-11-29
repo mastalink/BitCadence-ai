@@ -28,6 +28,7 @@ pub enum Page {
     Jobs,
     Approvals,
     Activity,
+    Machine,
     Settings,
 }
 
@@ -38,6 +39,7 @@ impl Page {
             "jobs" => Some(Self::Jobs),
             "approvals" => Some(Self::Approvals),
             "activity" => Some(Self::Activity),
+            "machine" => Some(Self::Machine),
             "settings" => Some(Self::Settings),
             _ => None,
         }
@@ -395,6 +397,10 @@ mod tests {
     #[test]
     fn links_open_known_screens_and_jobs() {
         assert_eq!(parse_link("bitcadence://open/now"), route(Page::Now, None));
+        assert_eq!(
+            parse_link("bitcadence://open/machine"),
+            route(Page::Machine, None)
+        );
         assert_eq!(
             parse_link("bitcadence://open/settings/"),
             route(Page::Settings, None)
