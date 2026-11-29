@@ -175,6 +175,10 @@ class Runtime:
     def write_heartbeat(self, state: str | None = None) -> None:
         with self._state_lock:
             document = self.document(state)
+            if document["state"] == "running" and self.plugins is not None:
+                monitoring = self.plugins.monitoring_document()
+                if monitoring is not None:
+                    document["plugin_monitoring"] = monitoring
             try:
                 atomic_write(self.paths.heartbeat, (json.dumps(document, indent=1) + "\n").encode("utf-8"))
             except OSError as exc:

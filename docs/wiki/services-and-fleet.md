@@ -119,11 +119,17 @@ python -m ops.watchdog drill --dry-run
 
 Use `stdout` transport for JSON output from each check, or set `transport` to
 `webhook` and supply an HTTPS `webhook_url` in the private config. The webhook
-receives the same JSON observation by POST when a check raises an alert.
-Schedule `check` with the watchdog host's scheduler. Each invocation evaluates
-the current evidence independently, so a persistent alert is sent on each
-poll. Exit codes are 0 for a quiet check, 1 for an alert, and 2 for a config or
-delivery failure.
+receives the same JSON observation by POST when a check raises an alert or
+finds a new plugin "needs you" item. Schedule `check` with the watchdog host's
+scheduler. Each invocation evaluates the current evidence independently, so a
+persistent alert is sent on each poll. Exit codes are 0 for no alert, 1 for an
+alert, and 2 for a config or delivery failure.
+
+A plugin status or health probe that fails three times in a row raises
+`plugin-probe-failed`. Set `daily_digest` to `true` for one summary of verified
+probe results per UTC day. The watchdog keeps its delivery record in a
+`.state.sqlite3` file beside the private config, so that directory must be
+writable. The [watchdog guide](../../ops/watchdog/README.md) has the details.
 
 A heartbeat older than 90 seconds raises an alert. A stopped or maintenance
 runtime stays quiet, and a quiesced runtime reports its state. After four

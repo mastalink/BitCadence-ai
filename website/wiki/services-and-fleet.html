@@ -102,11 +102,16 @@ python -m ops.watchdog drill --dry-run
 </code></pre>
 <p>Use <code>stdout</code> transport for JSON output from each check, or set <code>transport</code> to
 <code>webhook</code> and supply an HTTPS <code>webhook_url</code> in the private config. The webhook
-receives the same JSON observation by POST when a check raises an alert.
-Schedule <code>check</code> with the watchdog host's scheduler. Each invocation evaluates
-the current evidence independently, so a persistent alert is sent on each
-poll. Exit codes are 0 for a quiet check, 1 for an alert, and 2 for a config or
-delivery failure.</p>
+receives the same JSON observation by POST when a check raises an alert or
+finds a new plugin &quot;needs you&quot; item. Schedule <code>check</code> with the watchdog host's
+scheduler. Each invocation evaluates the current evidence independently, so a
+persistent alert is sent on each poll. Exit codes are 0 for no alert, 1 for an
+alert, and 2 for a config or delivery failure.</p>
+<p>A plugin status or health probe that fails three times in a row raises
+<code>plugin-probe-failed</code>. Set <code>daily_digest</code> to <code>true</code> for one summary of verified
+probe results per UTC day. The watchdog keeps its delivery record in a
+<code>.state.sqlite3</code> file beside the private config, so that directory must be
+writable. The <a href="https://github.com/mastalink/bitcadence-ai/blob/main/ops/watchdog/README.md">watchdog guide</a> has the details.</p>
 <p>A heartbeat older than 90 seconds raises an alert. A stopped or maintenance
 runtime stays quiet, and a quiesced runtime reports its state. After four
 crashes exhaust the bootstrap's three retries, the watchdog raises

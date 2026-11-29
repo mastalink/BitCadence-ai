@@ -21,6 +21,7 @@ from mco.killswitch import _exists_fail_closed, stop_active
 
 from .contract import Event, Status, Task
 from .grants import GrantError, parameter_argv, read_owner, verify_grant
+from .monitoring import PENDING_PROBE, ProbeObservation
 from .state import PluginState
 from .trust import Candidate, LOCK_NAME, discover, inspect_plugin, read_lock, trust_changes
 
@@ -91,6 +92,8 @@ class PluginRunner:
         self.candidates: dict[str, Candidate] = {}
         self.inventory: dict[str, dict] = {}
         self.status: dict[tuple[str, str], dict] = {}
+        self.probes: dict[tuple[str, str], ProbeObservation] = {}
+        self.monitoring_ready = False
         self.children: dict[tuple[str, str], Child] = {}
         self.next_checks: dict[tuple[str, str], float] = {}
         self.restarts: dict[tuple[str, str], Restart] = {}
@@ -141,7 +144,7 @@ class PluginRunner:
             new = candidates.get(plugin)
             if old is None or new is None or old.fingerprint != new.fingerprint:
                 self.events.pop(plugin, None)
-                for collection in (self.status, self.restarts, self.next_checks):
+                for collection in (self.status, self.probes, self.restarts, self.next_checks):
                     for key in [key for key in collection if key[0] == plugin]:
                         del collection[key]
         self.inventory = inventory
@@ -189,7 +192,7 @@ class PluginRunner:
             spec.timeout_seconds if isinstance(spec, Task) else None, run,
         )
 
-    def _safe_output(self, document: dict) -> bool:
+    def _safe_output(self, document: dict | list) -> bool:
         # Credentials available to the runtime are never allowed in published
         # documents. Plugin stdout/stderr is not logged; only validated data escapes.
         credentials = self.control_credentials + tuple(
@@ -236,7 +239,7 @@ class PluginRunner:
                 data.append(line)
         return True, data
 
-    def _read_status(self, child: Child, lines: list[bytes]) -> None:
+    def _read_status(self, child: Child, lines: list[bytes]) -> dict:
         try:
             status = Status.model_validate_json(b"\n".join(lines))
             document = status.model_dump(by_alias=True, exclude_none=True)
@@ -246,11 +249,20 @@ class PluginRunner:
         # optional expiry and presence; never accept a plugin's credential values.
         declared = self.candidates[child.plugin].manifest.required_secrets
         if document and document["secrets"].keys() <= set(declared) and self._safe_output(document):
-            self.status[child.plugin, child.command] = document
-            return
-        self.status[child.plugin, child.command] = {"error": "invalid or sensitive status output"}
+            return document
+        return {"error": "invalid or sensitive status output"}
 
-    def _finish(self, key: tuple[str, str], child: Child, outcome: str) -> None:
+    def _record_probe(self, key: tuple[str, str], document: dict) -> None:
+        self.status[key] = document
+        health = document.get("health", "error")
+        previous = self.probes.get(key, PENDING_PROBE)
+        self.probes[key] = ProbeObservation(
+            health=health,
+            consecutive_failures=previous.consecutive_failures + 1 if health == "error" else 0,
+            needs_you=document.get("needs_you", []),
+        )
+
+    def _finish(self, key: tuple[str, str], child: Child, outcome: str) -> bool:
         # Leave the handle registered if kill or wait fails. A later tick may
         # retry, and there can be no overlap with a process that is still alive.
         try:
@@ -261,7 +273,7 @@ class PluginRunner:
             if close is not None:
                 close()
         except (OSError, TimeoutError, TimeoutExpired):
-            return
+            return False
         if child.run is not None:
             self.state.finish(child.run, outcome, self.wall())
         forget = getattr(self.adapter, "forget_pid", None)
@@ -269,6 +281,7 @@ class PluginRunner:
             forget(child.process.pid)
         del self.children[key]
         child.output.cleanup()
+        return True
 
     def _failure(self, key: tuple[str, str], elapsed: float = 0.0) -> None:
         restart = self.restarts.setdefault(key, Restart())
@@ -310,19 +323,20 @@ class PluginRunner:
             if self._blocked(child.plugin, child.channel):
                 self._finish(key, child, "refused")
                 continue
-            if status_command:
-                if outcome == "ok":
-                    self._read_status(child, lines)
-                else:
-                    self.status[key] = {"error": outcome}
             if child.command.startswith("process:"):
                 self._failure(key, elapsed)
-            self._finish(key, child, outcome)
+            if self._finish(key, child, outcome) and status_command:
+                document = self._read_status(child, lines) if outcome == "ok" else {"error": outcome}
+                self._record_probe(key, document)
 
     def tick(self) -> None:
         if self.closed:
             return
         self._refresh()
+        for key in list(self.probes):
+            plugin, command = key
+            if self._blocked(plugin, self.candidates[plugin].manifest.commands()[command].channel):
+                del self.probes[key]
         self._poll()
         now = self.wall()
         for plugin, candidate in self.candidates.items():
@@ -355,7 +369,27 @@ class PluginRunner:
                     if key.startswith("process:"):
                         self._failure(identity)
                     if key in ("status", "health"):
-                        self.status[identity] = {"error": "spawn refused or failed"}
+                        self._record_probe(identity, {"error": "spawn refused or failed"})
+        self.monitoring_ready = True
+
+    def monitoring_document(self) -> dict | None:
+        if not self.monitoring_ready:
+            return None
+        plugins = {}
+        for plugin, candidate in self.candidates.items():
+            probes = {}
+            for command in ("status", "health"):
+                spec = getattr(candidate.manifest, command)
+                if spec is not None and not self._blocked(plugin, spec.channel):
+                    probe = self.probes.get((plugin, command), PENDING_PROBE).model_dump()
+                    # A credential may have changed since the probe ran. Withhold the
+                    # text but keep the health evidence, so a failure still alerts.
+                    if not self._safe_output(probe["needs_you"]):
+                        probe["needs_you"] = []
+                    probes[command] = probe
+            if probes:
+                plugins[plugin] = probes
+        return {"schema": "bitcadence.plugin-monitoring/1", "plugins": plugins}
 
     def start_action(self, plugin: str, action: str, parameters: dict, grant: dict) -> str:
         if self.closed:

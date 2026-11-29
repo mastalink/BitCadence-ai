@@ -1,4 +1,5 @@
 {
   "runtime_dir": "runtime-snapshot",
-  "transport": "stdout"
+  "transport": "stdout",
+  "daily_digest": true
 }

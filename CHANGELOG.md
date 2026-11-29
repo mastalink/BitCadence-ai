@@ -5,6 +5,10 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com); ver
 ## [Unreleased]
 
 ### Added
+- External watchdog operational monitoring: a plugin status or health probe
+  that fails three times in a row alerts, plugin "needs you" items notify
+  through the configured transport, and an optional daily digest summarizes
+  verified probe results. Guide: ops/watchdog/README.md.
 - NVIDIA NIM worker (`python -m mco.workers.nim`): runs governed jobs on
   NVIDIA's hosted API catalog or a self-hosted NIM container, streams with a
   lease check between chunks, and records the model in the handoff. Guide:
