@@ -353,6 +353,10 @@ def create_app() -> FastAPI:
     async def console_ui() -> str:
         return get_console_html()
 
+    # The web build of the desktop UI. /console above stays the supported console until it is retired.
+    from mco.web_app import mount_web_app
+    mount_web_app(app_server)
+
     from mco.orchestrator.score_gate_routes import SCORE_GATE_HTML
 
     @app_server.get("/score-gates", response_class=HTMLResponse, include_in_schema=False)

@@ -1,14 +1,11 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import { loadPrefs, resolveTheme } from "./prefs";
+import { applyStoredTheme } from "./prefs";
+import { desktopTransport } from "./transport/desktop";
 import "./style.css";
 
-// Set the theme before the first paint so a dark window never flashes light.
-document.documentElement.dataset.theme = resolveTheme(
-  loadPrefs().theme,
-  window.matchMedia("(prefers-color-scheme: dark)").matches,
-);
+applyStoredTheme();
 
 if (isTauri() && PerformanceObserver.supportedEntryTypes.includes("paint")) {
   // The root is empty until React renders. Observe the browser's first contentful paint.
@@ -33,4 +30,4 @@ if (isTauri() && PerformanceObserver.supportedEntryTypes.includes("paint")) {
   observer.observe({ type: "paint", buffered: true });
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(<App transport={desktopTransport} />);

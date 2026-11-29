@@ -3,9 +3,9 @@ name: Desktop
 on:
   push:
     branches: [main]
-    paths: ['desktop/**', 'website/fonts/**', 'website/index.html', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'src/mco/**', 'pyproject.toml', 'website/fonts/**', 'website/index.html', '.github/workflows/desktop.yml']
   pull_request:
-    paths: ['desktop/**', 'website/fonts/**', 'website/index.html', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'src/mco/**', 'pyproject.toml', 'website/fonts/**', 'website/index.html', '.github/workflows/desktop.yml']
 
 permissions:
   contents: read
@@ -38,7 +38,16 @@ jobs:
       - name: Accent-colour lint
         working-directory: desktop/ui
         run: pnpm lint:orange
-      - name: Accessibility, shell behaviour and visual snapshots
+      - name: Web build matches the copy the gateway ships
+        working-directory: desktop/ui
+        run: |
+          pnpm build:web
+          $changed = git status --porcelain -- ../../src/mco/static/app
+          if ($changed) { $changed; throw 'src/mco/static/app is stale: run pnpm build:web and commit it.' }
+      - name: Gateway dependencies for the browser tests
+        working-directory: .
+        run: pip install -e .
+      - name: Accessibility, screens, shell behaviour and visual snapshots
         working-directory: desktop/ui
         run: pnpm test:a11y
       - name: Keep the visual snapshots
