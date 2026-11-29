@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { commandsFor, type Action } from "./commands";
 import { Brand } from "./components/Brand";
 import { CommandPalette } from "./components/CommandPalette";
+import { Machine } from "./components/Machine";
 import { Notifications, type Notice } from "./components/Notifications";
 import { Settings } from "./components/Settings";
 import { COPY, PAGE_TITLES } from "./copy";
@@ -204,7 +205,7 @@ export function App() {
         <h1 ref={heading} tabIndex={-1}>{PAGE_TITLES[route.page]}</h1>
         <p className="lede">{copy.pages[route.page]}</p>
         {/* A state that waits for a person follows the owner to every screen. */}
-        {(route.page === "now" || attention === "") && (
+        {(route.page === "now" || (route.page !== "machine" && attention === "")) && (
           <section className="card status" role="status" data-attention={attention}>
             <h2>
               <span className="indicator" data-health={health} data-attention={attention} aria-hidden="true" />
@@ -221,6 +222,8 @@ export function App() {
         )}
         {route.page === "settings" ? (
           <Settings prefs={prefs} onChange={changePrefs} />
+        ) : route.page === "machine" ? (
+          <Machine tone={prefs.tone} />
         ) : (
           route.page !== "now" && (
             <section className="card">

@@ -19,6 +19,7 @@ use tokio_tungstenite::{
 };
 
 const JOBS: &str = "/api/jobs";
+const AGENTS: &str = "/api/agents";
 const BROADCAST: &str = "/ws/broadcast";
 const IO_TIMEOUT: Duration = Duration::from_secs(8);
 const EVENT_WAIT: Duration = Duration::from_secs(3);
@@ -48,7 +49,10 @@ pub enum GatewayEvent {
 }
 
 fn allowed(method: &str, raw_path: &str) -> bool {
-    matches!((method, raw_path), ("GET", JOBS) | ("WS", BROADCAST))
+    matches!(
+        (method, raw_path),
+        ("GET", JOBS | AGENTS) | ("WS", BROADCAST)
+    )
 }
 
 fn endpoint(origin: &str, method: &str, raw_path: &str) -> Result<Url, GatewayError> {
@@ -80,6 +84,22 @@ pub struct Gateway {
     http: reqwest::Client,
 }
 
+#[derive(Deserialize)]
+pub struct AgentPresence {
+    pub instance_id: String,
+    pub effective_status: Presence,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Presence {
+    Online,
+    Offline,
+    Disabled,
+    #[serde(other)]
+    Unknown,
+}
+
 impl Gateway {
     pub fn new() -> Result<Self, GatewayError> {
         let http = reqwest::Client::builder()
@@ -92,11 +112,30 @@ impl Gateway {
     }
 
     pub async fn job_sample(&self) -> Result<JobSample, GatewayError> {
+        #[derive(Deserialize)]
+        struct Job {}
+        let jobs: Vec<Job> = self
+            .read(JOBS, &[("compact", "true"), ("limit", "100")])
+            .await?;
+        Ok(JobSample {
+            recent_jobs: jobs.len(),
+        })
+    }
+
+    pub async fn presence(&self) -> Result<Vec<AgentPresence>, GatewayError> {
+        self.read(AGENTS, &[]).await
+    }
+
+    async fn read<T: serde::de::DeserializeOwned>(
+        &self,
+        path: &str,
+        query: &[(&str, &str)],
+    ) -> Result<T, GatewayError> {
         let credential = credentials::read()?;
-        let mut url = endpoint(&credential.origin, "GET", JOBS)?;
-        url.query_pairs_mut()
-            .append_pair("compact", "true")
-            .append_pair("limit", "100");
+        let mut url = endpoint(&credential.origin, "GET", path)?;
+        if !query.is_empty() {
+            url.query_pairs_mut().extend_pairs(query);
+        }
         let mut response = self
             .http
             .get(url)
@@ -118,13 +157,7 @@ impl Gateway {
             }
             document.extend_from_slice(&chunk);
         }
-        #[derive(Deserialize)]
-        struct Job {}
-        let jobs: Vec<Job> =
-            serde_json::from_slice(&document).map_err(|_| GatewayError::InvalidResponse)?;
-        Ok(JobSample {
-            recent_jobs: jobs.len(),
-        })
+        serde_json::from_slice(&document).map_err(|_| GatewayError::InvalidResponse)
     }
 }
 

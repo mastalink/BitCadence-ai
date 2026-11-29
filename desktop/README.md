@@ -1,6 +1,6 @@
 # BitCadence Desktop
 
-The Tauri 2 desktop is a Windows client built from a local React app. Native IPC exposes runtime status, a bounded recent job count, gateway activity for later screens, and the shell commands below.
+The Tauri 2 desktop is a Windows client built from a local React app. Native IPC exposes runtime status, Machine data and controls, a bounded recent job count, gateway activity, and the shell commands below.
 
 ## Shell
 
@@ -9,12 +9,12 @@ The Tauri 2 desktop is a Windows client built from a local React app. Native IPC
 * **Command palette:** Ctrl+K, or the Commands button.
 * **Notifications:** runtime changes are listed in the app. Windows notifications are off until turned on in Settings, and show only when the window is not in front. Their text is fixed in native code.
 * **Tray:** open, jump to Approvals or Settings, or quit the desktop. Quitting never stops the runtime. Closing the window exits unless **Keep running in the tray when closed** is on. A second launch shows the running window.
-* **Deep links:** `bitcadence://open/<now|jobs|approvals|activity|settings>`, `bitcadence://jobs/<job id>` and `bitcadence://approvals/<job id>`. A link only selects a screen. Turn on link handling in Settings.
+* **Deep links:** `bitcadence://open/<now|jobs|approvals|activity|machine|settings>`, `bitcadence://jobs/<job id>` and `bitcadence://approvals/<job id>`. A link only selects a screen. Turn on link handling in Settings.
 
 Both Windows registrations are per user (`HKCU`) and are removed by turning the option off:
 `Software\Classes\bitcadence` and `Software\Classes\AppUserModelId\org.bitcadence.desktop`. Turn them off before removing the app.
 
-The main webview holds no core or plugin permissions. Every command is argument-free or takes one typed value (a boolean or a fixed notice kind), checked by the isolation hook and again by the native types.
+The main webview holds no core or plugin permissions. Commands use fixed argument shapes checked by the isolation hook and native types.
 
 ## Gateway enrollment
 
@@ -24,11 +24,28 @@ Run enrollment under the Windows account that runs the desktop, with the target 
 bitcadence desktop enroll --json --gateway https://gateway.example > desktop-enrollment.json
 ```
 
-Redirect stdout to receive the JSON receipt, which identifies the new desktop agent and its read-only scope. The CLI saves the gateway origin and token in the Windows generic credential named `BitCadence Desktop Gateway`. Enrollment creates a fresh identity. Keep the receipt so the prior identity can be revoked after re-enrollment or rollback.
+Redirect stdout to receive the JSON receipt, which identifies the new desktop agent and its read-only scopes. The CLI saves the gateway origin and token in the Windows generic credential named `BitCadence Desktop Gateway`. Enrollment creates a fresh identity. Keep the receipt so the prior identity can be revoked after re-enrollment or rollback. Desktops enrolled before R1-05 need to re-enroll for the `agents:read` scope used by Machine.
 
-The gateway bridge accepts only HTTP `GET /api/jobs` with a fixed bounded query and WebSocket `/ws/broadcast`. The socket follows the gateway's existing per-identity routing. Each activity read checks the credential store and reconnects if the active credential changed. The webview receives an activity or idle value and never receives raw messages.
+The gateway bridge accepts HTTP `GET /api/jobs` with a fixed bounded query, `GET /api/agents` for presence, and WebSocket `/ws/broadcast`. The socket follows the gateway's existing per-identity routing. Each activity read checks the credential store and reconnects if the active credential changed. The webview receives an activity or idle value and never receives raw messages.
 
-The runtime client discovers the control port from the per-user runtime heartbeat and signs its `GET /v1/runtime` request using the control token file created by the runtime. The main webview can invoke the argument-free read commands, the shell commands and report its first paint.
+## Machine
+
+Machine compares supervised processes with the enrolled gateway's effective board presence. Runtime controls require a Windows confirmation dialog and an authenticated runtime check before and after confirmation. When the runtime goes offline, a terminal state from the local heartbeat can still be shown.
+
+The runtime client signs the fixed `/v1` requests with per-user credentials. The unified log tail uses the separate logs credential. The desktop shows timestamps, recognised runtime events and redacted placeholders for free-form output.
+
+The Scheduled tasks list is a read-only snapshot of tasks visible to this Windows account. Machine recognises the current account's bootstrap by its registered path and ownership marker.
+
+To display node inventory, use `~/.mco/deployment/nodes.toml`. Add one entry per node using the format below. Use credential-free HTTP or HTTPS origins and capability values safe to display. Machine displays the declared health, which defaults to `unknown`. It exposes each entry as `bitcadence.node/1`.
+
+```toml
+[[nodes]]
+id = "primary-node"
+endpoint = "https://node.example"
+
+[nodes.capabilities]
+worker = true
+```
 
 ## Build and verify
 
