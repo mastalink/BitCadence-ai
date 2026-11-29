@@ -9,6 +9,7 @@ standard input closes. It takes no supervisor mutex and starts no services, so a
 import json
 import os
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -46,6 +47,13 @@ def main() -> int:
     threading.Thread(target=lambda: (sys.stdin.read(), closed.set()), daemon=True).start()
     runtime.start()
     try:
+        if os.name == "nt":
+            # An elevated account (as on CI) creates files owned by the Administrators group. The desktop
+            # accepts only a token its own user owns, as a runtime started normally would create it.
+            from mco.agentd.tokens import current_user_sid
+
+            subprocess.run(["icacls", str(home / "agentd.token"), "/setowner", f"*{current_user_sid()}"],
+                           check=True, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
         runtime.step()
         print("ready", flush=True)
         deadline = time.monotonic() + 120
