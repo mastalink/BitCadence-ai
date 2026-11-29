@@ -57,14 +57,31 @@ test("every command the app registers is covered by the hook and the capability"
 
 test("isolation allows only argument-free native reads", () => {
   const validate = loadIsolation();
-  for (const cmd of ["runtime_status", "gateway_job_sample", "gateway_next_event", "next_navigation", "integration_status"]) {
+  const reads = [
+    "runtime_status", "gateway_jobs", "gateway_approvals", "gateway_events", "gateway_next_event",
+    "next_navigation", "integration_status",
+  ];
+  for (const cmd of reads) {
     const request = { cmd, payload: {} };
     expect(validate(request)).toBe(request);
     expect(() => validate({ cmd, payload: { method: "POST" } })).toThrow("Desktop IPC request denied");
     expect(() => validate({ cmd, payload: { url: "https://gateway.example" } })).toThrow("Desktop IPC request denied");
     expect(() => validate({ cmd, payload: [] })).toThrow("Desktop IPC request denied");
   }
-  for (const cmd of ["gateway_request", "runtime_stop", "plugin:event|emit"]) {
+  for (const cmd of ["gateway_request", "gateway_job_sample", "gateway_approve", "runtime_stop", "plugin:event|emit"]) {
     expect(() => validate({ cmd, payload: {} })).toThrow("Desktop IPC request denied");
+  }
+});
+
+test("a job history read takes exactly one canonical job id", () => {
+  const validate = loadIsolation();
+  const id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  const request = { cmd: "gateway_job_events", payload: { jobId: id } };
+  expect(validate(request)).toBe(request);
+  for (const payload of [
+    {}, null, [id], { jobId: id.toUpperCase() }, { jobId: `${id}/../x` }, { jobId: `${id}?all=1` },
+    { jobId: 5 }, { jobId: [id] }, { jobId: id, method: "POST" }, { job_id: id },
+  ]) {
+    expect(() => validate({ cmd: "gateway_job_events", payload })).toThrow("Desktop IPC request denied");
   }
 });

@@ -3,7 +3,10 @@ fn main() {
         tauri_build::AppManifest::new().commands(&[
             "report_first_paint",
             "runtime_status",
-            "gateway_job_sample",
+            "gateway_jobs",
+            "gateway_approvals",
+            "gateway_events",
+            "gateway_job_events",
             "gateway_next_event",
             "next_navigation",
             "notify",

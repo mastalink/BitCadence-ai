@@ -1,14 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { commandsFor, type Action } from "./commands";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { commandsFor, jobCommands, type Action } from "./commands";
 import { Brand } from "./components/Brand";
 import { CommandPalette } from "./components/CommandPalette";
+import { Connection as WebConnection } from "./components/Connection";
 import { Notifications, type Notice } from "./components/Notifications";
 import { Settings } from "./components/Settings";
-import { COPY, PAGE_TITLES } from "./copy";
+import { COPY, LINKS, PAGE_TITLES } from "./copy";
+import { createBoard } from "./core/board";
+import type { Transport } from "./core/transport";
 import { DISCONNECTED, healthOf, needsPerson, noticeFor, type Connection, type Health } from "./health";
 import * as native from "./native";
 import { loadPrefs, resolveTheme, savePrefs, type Prefs } from "./prefs";
 import { PAGES, parseHash, toHash, type Route } from "./route";
+import { Activity } from "./screens/Activity";
+import { Approvals } from "./screens/Approvals";
+import { JobDetail } from "./screens/JobDetail";
+import { Jobs } from "./screens/Jobs";
+import { Now } from "./screens/Now";
+import { Problem, useBoard } from "./screens/shared";
+import type { WebSession } from "./transport/web";
 
 const POLL_MS = 5_000;
 const RETRY_MS = 2_000;
@@ -95,7 +105,19 @@ function useRuntime(onHealth: (previous: Health | null, next: Health) => void) {
   return connection;
 }
 
-export function App() {
+/** `session` is the web build's sign-in. The desktop passes none: its credential stays native. */
+export function App({ transport, session }: { transport: Transport; session?: WebSession }) {
+  const web = transport.kind === "web";
+  const appName = web ? "BitCadence" : "BitCadence Desktop";
+  const board = useMemo(() => createBoard(transport), [transport]);
+  const data = useBoard(board);
+  useEffect(() => {
+    // A browser preview of the desktop build has no native side to read from.
+    if (!web && !native.desktop()) return;
+    board.start();
+    return board.stop;
+  }, [board, web]);
+
   const [prefs, changePrefs] = usePrefs();
   const route = useRoute();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -118,7 +140,7 @@ export function App() {
 
   const connection = useRuntime(onHealth);
   const health = healthOf(connection);
-  const attention = needsPerson(health) ? "" : undefined;
+  const attention = !web && needsPerson(health) ? "" : undefined;
   const copy = COPY[prefs.tone];
 
   const openPanel = useCallback(() => {
@@ -146,17 +168,20 @@ export function App() {
   const hash = toHash(route);
   const shown = useRef(hash);
   useEffect(() => {
-    document.title = `${PAGE_TITLES[route.page]} · BitCadence Desktop`;
+    document.title = `${PAGE_TITLES[route.page]} · ${appName}`;
     // Move focus on navigation, not on first paint.
     if (shown.current !== hash) heading.current?.focus();
     shown.current = hash;
-  }, [hash, route.page]);
+  }, [appName, hash, route.page]);
 
   const run = (action: Action) => {
     if (action.type === "go") go({ page: action.page, jobId: null });
     else if (action.type === "prefs") changePrefs(action.change);
+    else if (action.type === "job") go({ page: "jobs", jobId: action.id });
+    else if (action.type === "refresh") void board.refresh();
     else openPanel();
   };
+  const screen = { board, transport, tone: prefs.tone };
 
   return (
     <div className="app">
@@ -176,7 +201,7 @@ export function App() {
         <button type="button" className="button" aria-keyshortcuts="Control+K" onClick={() => setPaletteOpen(true)}>
           Commands <kbd>Ctrl K</kbd>
         </button>
-        <button
+        {!web && <button
           ref={bell}
           type="button"
           className="button"
@@ -190,7 +215,7 @@ export function App() {
               {unread}<span className="visually-hidden"> unread</span>
             </span>
           )}
-        </button>
+        </button>}
       </header>
       <nav className="nav" aria-label="Main">
         {PAGES.map((page) => (
@@ -200,11 +225,11 @@ export function App() {
         ))}
       </nav>
       <main className="main" id="content">
-        <p className="eyebrow">BitCadence Desktop</p>
+        <p className="eyebrow">{appName}</p>
         <h1 ref={heading} tabIndex={-1}>{PAGE_TITLES[route.page]}</h1>
         <p className="lede">{copy.pages[route.page]}</p>
         {/* A state that waits for a person follows the owner to every screen. */}
-        {(route.page === "now" || attention === "") && (
+        {!web && (route.page === "now" || attention === "") && (
           <section className="card status" role="status" data-attention={attention}>
             <h2>
               <span className="indicator" data-health={health} data-attention={attention} aria-hidden="true" />
@@ -214,25 +239,46 @@ export function App() {
             {prefs.tone === "expert" && connection.error && <p><code>{connection.error}</code></p>}
           </section>
         )}
-        {route.jobId && (
-          <section className="card" aria-label="Linked job">
-            <p>{copy.linkedJob} {prefs.tone === "expert" && <code>{route.jobId}</code>}</p>
-          </section>
-        )}
         {route.page === "settings" ? (
-          <Settings prefs={prefs} onChange={changePrefs} />
+          <Settings
+            prefs={prefs}
+            onChange={changePrefs}
+            connection={session && <WebConnection session={session} onChange={board.restart} />}
+          />
         ) : (
-          route.page !== "now" && (
-            <section className="card">
-              <h2>Not here yet</h2>
-              <p>This screen arrives in a later update.</p>
-            </section>
-          )
+          <>
+            <p className="note link-state" data-link={data.link} role="status">{LINKS[prefs.tone][data.link]}</p>
+            {data.failure && (
+              <Problem
+                failure={data.failure}
+                transport={transport}
+                tone={prefs.tone}
+                what={data.loaded ? "The board could not be refreshed" : "The board could not be read"}
+              />
+            )}
+            {route.page === "now" && <Now {...screen} />}
+            {route.page === "jobs" &&
+              (route.jobId ? (
+                <>
+                  <p><a className="back" href={toHash({ page: "jobs", jobId: null })}>Back to all jobs</a></p>
+                  <JobDetail key={route.jobId} {...screen} jobId={route.jobId} />
+                </>
+              ) : (
+                <Jobs {...screen} />
+              ))}
+            {route.page === "approvals" && <Approvals key={route.jobId ?? ""} {...screen} jobId={route.jobId} />}
+            {route.page === "activity" && <Activity {...screen} />}
+          </>
         )}
       </main>
       {panelOpen && <Notifications notices={notices} onClear={() => setNotices([])} onClose={closePanel} />}
       {paletteOpen && (
-        <CommandPalette commands={commandsFor(prefs)} onRun={run} onClose={() => setPaletteOpen(false)} />
+        <CommandPalette
+          commands={commandsFor(prefs, !web)}
+          searchable={jobCommands(data.jobs)}
+          onRun={run}
+          onClose={() => setPaletteOpen(false)}
+        />
       )}
     </div>
   );

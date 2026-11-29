@@ -1,0 +1,117 @@
+// The built desktop page under the desktop's CSP, with the native side replaced by a recorder.
+import { readFileSync } from "node:fs";
+import { expect, type Page } from "@playwright/test";
+import { toEvent, toJob } from "../src/transport/wire";
+import type { Job, JobEvent } from "../src/core/types";
+
+const CSP = (
+  JSON.parse(readFileSync(new URL("../../app/tauri.conf.json", import.meta.url), "utf8")) as {
+    app: { security: { csp: string } };
+  }
+).app.security.csp;
+
+export const JOB = "0f8fad5b-d9cb-469f-a165-70867728950e";
+export const GATE = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+export function sample() {
+  const jobs: Job[] = [
+    toJob({
+      id: JOB, title: "Draft the weekly summary", description: "Collect the week's changes and write them up.",
+      status: "in_progress", target_agent_role: "writer", created_at: ago(30), started_at: ago(2),
+      output_payload: { progress: "Reading the change list." },
+    }),
+    toJob({
+      id: GATE, title: "Publish the release page", description: "Publish after a person agrees.",
+      status: "needs_approval", target_agent_role: "publisher", requires_approval: true, created_at: ago(12),
+    }),
+    toJob({
+      id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301", title: "Check the install page", status: "failed",
+      target_agent_role: "reviewer", error_message: "The page did not load.", created_at: ago(90),
+    }),
+    toJob({
+      id: "16fd2706-8baf-433b-82eb-8c7fada847da", title: "Tidy the example data", status: "completed",
+      target_agent_role: "writer", approved_by: "operator", created_at: ago(300),
+    }),
+  ];
+  const events: JobEvent[] = [
+    toEvent({ id: 2, job_id: GATE, event: "created", actor_id: "planner", created_at: ago(12), job_title: "Publish the release page" }),
+    toEvent({ id: 1, job_id: JOB, event: "leased", actor_id: "writer-1", created_at: ago(2), job_title: "Draft the weekly summary" }),
+  ];
+  return { jobs, events };
+}
+
+export type Mock = {
+  runtime?: { state: string; stop_active: boolean; maintenance: boolean };
+  data?: ReturnType<typeof sample>;
+  /** The push channel fails until a test brings it up. */
+  socketDown?: boolean;
+  /** Every gateway read fails with this native error name. */
+  gatewayError?: string;
+};
+
+export type Win = Window & {
+  isTauri?: boolean;
+  __TAURI_INTERNALS__?: unknown;
+  calls: [string, unknown][];
+  routes: unknown[];
+  violations: string[];
+  board: ReturnType<typeof sample>;
+  socketDown: boolean;
+};
+
+export async function open(page: Page, hash = "", mock: Mock = {}) {
+  await page.route("**/*", async (route) => {
+    if (route.request().resourceType() !== "document") return route.continue();
+    const response = await route.fetch();
+    await route.fulfill({ response, headers: { ...response.headers(), "content-security-policy": CSP } });
+  });
+  await page.addInitScript((mock: Mock) => {
+    const win = window as unknown as Win;
+    const system = { links: false, notifications: false };
+    const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    win.calls = [];
+    win.routes = [];
+    win.violations = [];
+    win.board = mock.data ?? { jobs: [], events: [] };
+    win.socketDown = mock.socketDown ?? false;
+    document.addEventListener("securitypolicyviolation", (event) => win.violations.push(event.violatedDirective));
+    win.isTauri = true;
+    win.__TAURI_INTERNALS__ = {
+      invoke: async (cmd: string, args: { enabled?: boolean; jobId?: string }) => {
+        win.calls.push([cmd, args]);
+        if (cmd === "runtime_status") {
+          if (!mock.runtime) throw "offline";
+          return mock.runtime;
+        }
+        if (cmd === "next_navigation") {
+          await pause(50);
+          return win.routes.shift() ?? null;
+        }
+        if (cmd.startsWith("gateway_")) {
+          if (mock.gatewayError) throw mock.gatewayError;
+          if (cmd === "gateway_next_event") {
+            await pause(200);
+            if (win.socketDown) throw "unavailable";
+            return "idle";
+          }
+          if (cmd === "gateway_jobs") return win.board.jobs;
+          if (cmd === "gateway_approvals") {
+            return { jobs: win.board.jobs.filter((job) => job.status === "needs_approval"), truncated: false };
+          }
+          if (cmd === "gateway_events") return win.board.events;
+          if (cmd === "gateway_job_events") return win.board.events.filter((event) => event.job_id === args.jobId);
+        }
+        if (cmd === "integration_status") return { ...system };
+        if (cmd === "set_link_handler") system.links = args.enabled === true;
+        if (cmd === "set_native_notifications") system.notifications = args.enabled === true;
+        return null;
+      },
+    };
+  }, mock);
+  await page.goto(`/${hash}`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+}
+
+export const calls = (page: Page) => page.evaluate(() => (window as unknown as Win).calls);

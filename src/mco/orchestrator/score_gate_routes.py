@@ -285,6 +285,7 @@ def get_live_score_run(run_id: str, caller: dict = Depends(require_scopes("jobs:
                 for task in definition["tasks"]], "dispatch": dispatch}
 
 
+@score_autonomy_router.get("/status")
 @score_autonomy_router.get("")
 def get_autonomy_status(caller: dict = Depends(require_scopes("jobs:read"))):
     """Current state of autonomous execution, conductor loops, and active runs."""

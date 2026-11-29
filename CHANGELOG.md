@@ -5,6 +5,9 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com); ver
 ## [Unreleased]
 
 ### Added
+- Now, Jobs, Approvals and Activity screens: one UI for the desktop (native,
+  read-only) and for the browser, served by the gateway at `/app`. Both keep
+  reading by polling when the push channel is down. `/console` is unchanged.
 - Desktop design system and shell: brand tokens and fonts, light and dark,
   plain and expert wording, Ctrl+K command palette, notifications, tray, and
   `bitcadence://` deep links. Windows integrations are opt-in and per user.

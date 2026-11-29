@@ -1,8 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import * as native from "../native";
 import type { Prefs, Theme, Tone } from "../prefs";
 
-type Props = { prefs: Prefs; onChange: (change: Partial<Prefs>) => void };
+type Props = {
+  prefs: Prefs;
+  onChange: (change: Partial<Prefs>) => void;
+  /** Replaces the per-computer options, which only the desktop has. */
+  connection?: ReactNode;
+};
 
 const THEMES: [Theme, string][] = [["system", "Match the system"], ["light", "Light"], ["dark", "Dark"]];
 const TONES: [Tone, string, string][] = [
@@ -10,8 +15,8 @@ const TONES: [Tone, string, string][] = [
   ["expert", "Expert", "Technical terms and identifiers."],
 ];
 
-export function Settings({ prefs, onChange }: Props) {
-  const available = native.desktop();
+export function Settings({ prefs, onChange, connection }: Props) {
+  const available = !connection && native.desktop();
   const [system, setSystem] = useState<native.Integrations | null>(null);
   const [message, setMessage] = useState("");
 
@@ -55,7 +60,7 @@ export function Settings({ prefs, onChange }: Props) {
           </label>
         ))}
       </fieldset>
-      <fieldset disabled={!available}>
+      {connection ?? <fieldset disabled={!available}>
         <legend>This computer</legend>
         {!available && <p className="note">These options are available in the desktop app.</p>}
         <label className="choice">
@@ -95,7 +100,7 @@ export function Settings({ prefs, onChange }: Props) {
           Send a test notification
         </button>
         <p className="note" role="status">{message}</p>
-      </fieldset>
+      </fieldset>}
     </>
   );
 }

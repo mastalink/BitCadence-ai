@@ -5,11 +5,30 @@ import { PAGES, type Page } from "./route";
 export type Action =
   | { type: "go"; page: Page }
   | { type: "prefs"; change: Partial<Prefs> }
-  | { type: "notifications" };
+  | { type: "notifications" }
+  | { type: "job"; id: string }
+  | { type: "refresh" };
 
 export type Command = { id: string; label: string; keywords: string; action: Action };
 
-export function commandsFor(prefs: Prefs): Command[] {
+const showNotifications: Command = {
+  id: "notifications",
+  label: "Show notifications",
+  keywords: "alerts messages",
+  action: { type: "notifications" },
+};
+
+/** Offered once the owner types, so an empty palette stays short. */
+export const jobCommands = (jobs: { id: string; title: string }[]): Command[] =>
+  jobs.map(({ id, title }) => ({
+    id: `job-${id}`,
+    label: `Open job: ${title || "Untitled job"}`,
+    keywords: id,
+    action: { type: "job", id },
+  }));
+
+/** `notifications` is false where nothing raises them (the web build). */
+export function commandsFor(prefs: Prefs, notifications = true): Command[] {
   const go: Command[] = PAGES.map((page) => ({
     id: `go-${page}`,
     label: `Go to ${PAGE_TITLES[page]}`,
@@ -29,7 +48,8 @@ export function commandsFor(prefs: Prefs): Command[] {
     ...go,
     ...themes,
     { id: `tone-${tone}`, label: `Use ${tone} wording`, keywords: "tone language", action: { type: "prefs", change: { tone } } },
-    { id: "notifications", label: "Show notifications", keywords: "alerts messages", action: { type: "notifications" } },
+    { id: "refresh", label: "Refresh now", keywords: "reload read again", action: { type: "refresh" } },
+    ...(notifications ? [showNotifications] : []),
   ];
 }
 
