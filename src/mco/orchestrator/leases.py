@@ -115,6 +115,27 @@ def _parse(ts):
     except (ValueError, TypeError):
         return None
 
+def normalize_not_before(value: Any) -> str | None:
+    if value is None:
+        return None
+    try:
+        if isinstance(value, str):
+            timestamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            if timestamp.tzinfo is not None:
+                return timestamp.astimezone(timezone.utc).isoformat()
+    except (ValueError, OverflowError):
+        pass
+    raise ValueError("not_before must be an ISO 8601 timestamp with a UTC offset")
+
+
+def available_to_lease(job: dict, *, now: datetime | None = None) -> bool:
+    value = job.get("not_before")
+    if value is None:
+        return True
+    timestamp = _parse(value)
+    return timestamp is not None and timestamp <= (now or _now())
+
+
 def _get(db, job_id):
     rows = db.table('agent_jobs').select('*').eq('id', str(job_id)).execute().data
     return rows[0] if rows else None
@@ -136,9 +157,9 @@ def acquire_lease(db: Any, job_id: str, owner: str, *, ttl_seconds: int = DEFAUL
         result = _remote(db, 'acquire', job_id, owner, ttl=ttl_seconds)
         return _lease(result['job']) if result.get('job') else None
     job = _get(db, job_id)
-    if not job or job.get('status') != PENDING or _paused(db):
-        return None
     now = _now()
+    if not job or job.get('status') != PENDING or not available_to_lease(job, now=now) or _paused(db):
+        return None
     updates = {'status': LEASED, 'leased_by_instance_id': owner,
         'started_at': now.isoformat(), 'completed_at': None, 'lease_id': uuid.uuid4().hex,
         'lease_epoch': int(job.get('lease_epoch') or 0) + 1,
@@ -194,7 +215,10 @@ def expire_lease(db: Any, job: dict, *, ttl_seconds: int = DEFAULT_TTL_SECONDS) 
     if is_postgres(db):
         return bool(_remote(db, 'expire', job['id'], claim=job, ttl=ttl_seconds).get('job'))
     current = _get(db, job.get('id'))
-    if not current or current.get('status') not in RENEWABLE or not is_expired(current, ttl_seconds=ttl_seconds):
+    now = _now()
+    if (not current or current.get('status') not in RENEWABLE
+            or not available_to_lease(current, now=now)
+            or not is_expired(current, now=now, ttl_seconds=ttl_seconds)):
         return False
     if any(current.get(k) != job.get(k) for k in ('lease_epoch', 'lease_id', 'lease_expires_at', 'started_at')):
         return False

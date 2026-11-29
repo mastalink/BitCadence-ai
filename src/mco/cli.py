@@ -888,6 +888,42 @@ def schedule_init(
     console.print("[dim]Edit it, then run:[/dim] [bold]mco schedule list[/bold]")
 
 
+@schedule_app.command("import")
+def schedule_import(
+    source: Path = typer.Argument(..., help="Existing BitCadence schedule YAML to import."),
+    role_map: Optional[List[str]] = typer.Option(None, "--role-map", help="Map OLD=NEW. Repeat for each role."),
+    apply: bool = typer.Option(False, "--apply", help="Write the validated import to the schedules file."),
+):
+    """Preview or apply a schedule import with optional role remapping."""
+    import yaml
+
+    from mco import scheduler
+    from mco.schedule_import import import_schedules
+
+    mapping = {}
+    for item in role_map or []:
+        old, separator, new = item.partition("=")
+        old, new = old.strip(), new.strip()
+        if not separator or not old or not new or "=" in new or (old in mapping and mapping[old] != new):
+            raise typer.BadParameter("Use one OLD=NEW mapping per source role", param_hint="--role-map")
+        mapping[old] = new
+    try:
+        changes = import_schedules(source, scheduler.SCHEDULES_CONFIG_PATH, mapping, apply=apply)
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1)
+    if changes:
+        typer.echo("Imported:" if apply else "Dry run. Use --apply to import:")
+        for section, definitions in changes.items():
+            for name, definition in definitions.items():
+                roles = [f"{field}={definition[field]}" for field in ("role", "escalate_to_role", "until_empty")
+                         if definition.get(field)]
+                suffix = f" ({', '.join(roles)})" if roles else ""
+                typer.echo(f"  {section}.{name}{suffix}")
+    else:
+        typer.echo("No new entries to import.")
+
+
 @schedule_app.command("list")
 def schedule_list():
     """Show every schedule and loop with its next fire time."""
@@ -942,8 +978,24 @@ def _set_schedule_enabled(name: str, enabled: bool) -> None:
     safe_dump discards every comment, so a one-word toggle would silently
     destroy the explanatory config the user (or `schedule init`) wrote.
     """
+    from filelock import FileLock, Timeout
+
     from mco import scheduler
+
     path = scheduler.SCHEDULES_CONFIG_PATH
+    if not path.is_file():
+        _load_schedules_or_exit(path)
+    try:
+        with FileLock(str(path) + ".lock", timeout=5):
+            _edit_schedule_enabled(path, name, enabled)
+    except Timeout:
+        typer.echo("The schedules file is busy. Try again.", err=True)
+        raise typer.Exit(code=1)
+
+
+def _edit_schedule_enabled(path: Path, name: str, enabled: bool) -> None:
+    from mco.runtime.paths import atomic_write
+
     _, schedules = _load_schedules_or_exit(path)  # validate + friendly errors first
     if name not in schedules:
         console.print(f"[red][X] No schedule or loop named '{name}'.[/red]")
@@ -959,7 +1011,8 @@ def _set_schedule_enabled(name: str, enabled: bool) -> None:
             continue
         indent = len(line) - len(line.lstrip())
         if indent == 0:
-            section = stripped.rstrip(":") if stripped.endswith(":") else None
+            header = stripped.partition("#")[0].rstrip()
+            section = header.rstrip(":") if header.endswith(":") else None
             continue
         if section in ("schedules", "loops") and stripped.rstrip(":") == name and stripped.endswith(":"):
             entry_indent, entry_line = indent, index
@@ -989,7 +1042,7 @@ def _set_schedule_enabled(name: str, enabled: bool) -> None:
     if cursor >= len(lines) or not lines[cursor].strip().startswith("enabled:"):
         lines.insert(entry_line + 1, f"{' ' * field_indent}enabled: {value}\n")
 
-    path.write_text("".join(lines), encoding="utf-8")
+    atomic_write(path, "".join(lines).encode("utf-8"))
     kind = "loop" if schedules[name].is_loop else "schedule"
     console.print(f"[green][OK][/green] {kind} '{name}' is now {'enabled' if enabled else 'disabled'}.")
 
@@ -2845,6 +2898,7 @@ def send_job(
     retries: int = typer.Option(0, "--retries", help="Retry budget on failure."),
     escalate: str = typer.Option("", "--escalate", help="Role to escalate to after retries are exhausted."),
     priority: int = typer.Option(0, "--priority", help="Higher runs first (default 0). Workers take the first job in their inbox, so this is what jumps the queue."),
+    not_before: Optional[str] = typer.Option(None, "--not-before", help="Earliest lease time, as ISO 8601 with a UTC offset."),
 ):
     """Drop a job into an agent's dropbox from the terminal."""
     try:
@@ -2857,6 +2911,7 @@ def send_job(
             max_retries=retries,
             escalate_to_role=escalate or None,
             priority=priority,
+            **({"not_before": not_before} if not_before is not None else {}),
         )
         job = (res or {}).get("job") or {}
         if res.get("success") and job.get("id"):

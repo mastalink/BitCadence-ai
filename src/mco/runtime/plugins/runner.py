@@ -66,6 +66,7 @@ class PluginRunner:
         wall: Callable[[], float] = time, clock: Callable[[], float] = monotonic,
         owner_key=None, owner_instance: str | None = None,
         control_credentials: tuple[str, ...] = (),
+        disabled_plugins: frozenset[str] = frozenset(),
     ) -> None:
         self.home = home
         self.adapter = adapter
@@ -76,6 +77,7 @@ class PluginRunner:
         self.owner_key = owner_key
         self.owner_instance = owner_instance
         self.control_credentials = control_credentials
+        self.disabled_plugins = disabled_plugins
         if owner_key is None and owner_instance is None:
             try:
                 self.owner_instance, self.owner_key = read_owner(home / "plugin-owner.toml")
@@ -149,7 +151,7 @@ class PluginRunner:
 
     def _blocked(self, plugin: str, channel: str | None = None) -> bool:
         pauses = self.home / "plugin-pauses"
-        return (self.closed or self.blocked() or stop_active()
+        return (plugin in self.disabled_plugins or self.closed or self.blocked() or stop_active()
                 or _exists_fail_closed(pauses / "plugins" / plugin)
                 or (channel is not None and _exists_fail_closed(pauses / "channels" / channel)))
 

@@ -22,7 +22,10 @@ from mco.orchestrator.contracts import (
 )
 from mco.orchestrator.auth import has_scope, require_agent, require_scopes
 from mco.orchestrator.audit import record_event, get_events
-from mco.orchestrator.leases import acquire_lease, renew_lease, Lease, expire_lease, is_expired
+from mco.orchestrator.leases import (
+    acquire_lease, renew_lease, Lease, expire_lease, is_expired,
+    available_to_lease, normalize_not_before,
+)
 from mco.config import get_config
 from mco.notifiers.ntfy import (
     notify_job_created,
@@ -35,7 +38,7 @@ from mco.notifiers.ntfy import (
 from mco.orchestrator import utils as utils_mod
 # Re-exported for back-compat: these used to live here (now in utils to
 # break the routes <-> auth import cycle).
-from mco.orchestrator.utils import DEFAULT_APPROVER_ROLES, get_approver_roles  # noqa: F401
+from mco.orchestrator.utils import DEFAULT_APPROVER_ROLES, get_approver_roles, job_org  # noqa: F401
 
 
 def _utc_now_iso() -> str:
@@ -45,10 +48,6 @@ def _utc_now_iso() -> str:
 def agent_org(agent: dict) -> str:
     """Tenant boundary for the calling agent ('default' on single-tenant installs)."""
     return agent.get("org_id") or "default"
-
-
-def job_org(job: dict) -> str:
-    return job.get("org_id") or "default"
 
 
 def get_gated_roles() -> set:
@@ -161,7 +160,7 @@ def reclaim_stale_leases(db_client) -> int:
     rows = db_client.table("agent_jobs").select("*").in_("status", ["leased", "in_progress"]).execute().data
     reclaimed = 0
     for job in rows or []:
-        if is_expired(job, ttl_seconds=ttl) and expire_lease(db_client, job, ttl_seconds=ttl):
+        if available_to_lease(job) and is_expired(job, ttl_seconds=ttl) and expire_lease(db_client, job, ttl_seconds=ttl):
             record_event(db_client, job["id"], "lease_expired", "system", "reaper",
                          {"lease_ttl_seconds": ttl, "leased_by": job.get("leased_by_instance_id")})
             reclaimed += 1
@@ -641,7 +640,9 @@ async def create_job(payload: dict, agent: dict = Depends(require_scopes("jobs:w
         description = payload.get("description")
         target_agent_role = payload.get("target_agent_role")
         target_agent_id = payload.get("target_agent_id")
-        depends_on = payload.get("depends_on") or []
+        depends_on = payload.get("depends_on")
+        if depends_on is None:
+            depends_on = []
         input_payload = payload.get("input_payload") or {}
         requires_approval = bool(payload.get("requires_approval"))
         max_retries = int(payload.get("max_retries") or 0)
@@ -661,7 +662,13 @@ async def create_job(payload: dict, agent: dict = Depends(require_scopes("jobs:w
             requires_approval = True
 
         from mco.orchestrator.handlers import _initial_status
-        status = await run_in_threadpool(_initial_status, db_client, depends_on, requires_approval)
+        try:
+            not_before = normalize_not_before(payload.get("not_before"))
+            status = await run_in_threadpool(
+                _initial_status, db_client, depends_on, requires_approval, agent_org(agent),
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         data = {
             "title": title,
@@ -686,12 +693,14 @@ async def create_job(payload: dict, agent: dict = Depends(require_scopes("jobs:w
             data["escalate_to_role"] = escalate_to_role
         if priority:
             data["priority"] = priority
+        if not_before is not None:
+            data["not_before"] = not_before
 
         explicit_id = payload.get("id")
         intent_hash = None
         if explicit_id is not None:
             explicit_id = _canonical_explicit_job_id(explicit_id)
-            intent_hash = _create_intent_hash(agent, {
+            intent = {
                 "title": title,
                 "description": description,
                 "target_agent_role": target_agent_role,
@@ -702,7 +711,10 @@ async def create_job(payload: dict, agent: dict = Depends(require_scopes("jobs:w
                 "max_retries": max_retries,
                 "escalate_to_role": escalate_to_role,
                 "priority": priority,
-            })
+            }
+            if not_before is not None:
+                intent["not_before"] = not_before
+            intent_hash = _create_intent_hash(agent, intent)
             data["id"] = explicit_id
             data["create_intent_hash"] = intent_hash
 
@@ -826,7 +838,7 @@ def _pending_for_agent(db_client, role: str, instance_id, agent: dict) -> list:
 
     filtered = []
     for job in res.data or []:
-        if job_org(job) != agent_org(agent):
+        if job_org(job) != agent_org(agent) or not available_to_lease(job):
             continue
         target_id = job.get("target_agent_id")
         if target_id and target_id != instance_id:

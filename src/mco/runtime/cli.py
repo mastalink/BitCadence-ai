@@ -56,7 +56,7 @@ def _fail(message: str) -> None:
 @runtime_app.command("run")
 def run(
     gateway: bool = typer.Option(True, help="Run the gateway as a child of the runtime."),
-    scheduler: bool = typer.Option(True, help="Run the scheduler as a child of the runtime."),
+    scheduler: bool = typer.Option(True, help="Run the legacy scheduler child when the board scheduler plugin is absent."),
     gateway_port: int = typer.Option(18789, help="Loopback port for the supervised gateway."),
     control_port: int = typer.Option(0, help="Loopback port for the control API (0: this user's default)."),
 ) -> None:

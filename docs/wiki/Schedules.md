@@ -42,3 +42,25 @@ open-an-app entries are not offered.
 The console uses `GET /api/schedules`, `POST /api/schedules/preview`, `POST
 /api/schedules` and `POST /api/schedules/{id}/enabled`. Reading needs `jobs:read`;
 adding or switching one needs `agents:manage`.
+
+
+## Calendar and importing schedules
+
+In the web console, open **Schedules → Calendar** for the selected UTC week. Entries include the
+scheduled time in UTC and, when different, the schedule's local time. The calendar projects
+occurrences from the current configuration and recorded loop bounds. It does not report
+past execution, and active work or a queue becoming empty can affect future runs.
+Clients can read the same projection with **GET /api/schedules/calendar** using **jobs:read**.
+
+To import an existing BitCadence YAML file, preview it first:
+
+    bitcadence schedule import export.yaml --role-map legacy-reviewer=reviewer
+
+Repeat **--role-map OLD=NEW** for each role to change. The mapping applies to job targets,
+escalation roles and loop queue checks. Update pinned instances in the source before changing
+their roles. Add **--apply** to write new entries. An identical rerun changes nothing and
+a conflicting name stops the entire import. Import changes configuration only.
+
+Cron times use the configured IANA time zone. A time in a spring-forward gap moves forward
+by the size of the gap. During fall-back, a repeated wall time fires once at its first
+occurrence. If two entries in one cron expression resolve to the same instant, it fires once.

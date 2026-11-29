@@ -65,3 +65,20 @@ The runtime appends one argv element for each typed parameter in declaration ord
 interpret them as data and should use its own explicit option terminator if appropriate. The authenticated
 **GET /v1/plugins/actions/RUN** returns the run outcome. The persistent hash-chained audit stores identity, action,
 time and outcome. It omits parameter values, signatures and subprocess output.
+
+
+## Board scheduler plugin
+
+The [board scheduler](../../plugins/board-scheduler) runs the existing board scheduling
+loop against the same schedules and state files. Install it under **~/.mco/plugins/board-scheduler**
+and approve it through the standard plugin lock procedure. Register a scheduler credential
+matching the instance and role in the manifest, with **jobs:read** and **jobs:write**.
+Store it in the local encrypted configuration as **MCO_SCHEDULER_AGENT_TOKEN**. The plugin
+validates the gateway principal before firing any schedules. For a custom gateway address,
+set **MCO_GATEWAY_URL** in the global configuration available to the plugin.
+
+At runtime startup the presence of that manifest selects the plugin instead of the legacy
+scheduler child. The plugin remains held while it needs approval or is paused. Restart the
+runtime after installing or removing the manifest to change hosts. Disable any separately
+installed scheduler service before switching. For workflow launchers using local files, use
+absolute paths in private configuration so the plugin can resolve them from its own directory.

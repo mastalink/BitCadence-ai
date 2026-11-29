@@ -64,3 +64,43 @@ def test_postgres_atomic_creation_replay_and_owner_collision(monkeypatch):
         assert recovered['job']['id'] == operation
         assert broadcast.await_count == 1
     # Retain append-only evidence in the disposable CI database; never delete it.
+
+
+def test_postgres_deferred_admission_and_stale_expiry_are_atomic(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from mco.orchestrator.leases import acquire_lease, expire_lease
+
+    url = os.environ.get("BC_TEST_POSTGREST_URL")
+    if not url:
+        pytest.skip("Requires disposable PostgreSQL/PostgREST acceptance service")
+    from postgrest import SyncPostgrestClient
+
+    worker = "example-scheduler-worker"
+    agent = {"instance_id": worker, "role": "operator", "org_id": "default"}
+    payload = {"title": "Example deferred work", "target_agent_role": "operator"}
+    now = datetime.now(timezone.utc)
+    future = now + timedelta(hours=2)
+    with SyncPostgrestClient(url) as client:
+        monkeypatch.setattr(routes, "get_db_client", lambda: client)
+        monkeypatch.setattr(routes, "notify_job_created", lambda **_: None)
+        monkeypatch.setattr(routes, "get_gated_roles", lambda: [])
+        monkeypatch.setattr(routes, "kill_switch_active", lambda: False)
+        with pytest.raises(HTTPException) as error:
+            asyncio.run(routes.create_job({**payload, "depends_on": [str(uuid.uuid4())]}, agent))
+        assert error.value.status_code == 400
+
+        job = asyncio.run(routes.create_job({**payload, "not_before": future.isoformat()}, agent))["job"]
+        job_id = job["id"]
+        assert acquire_lease(client, job_id, worker) is None
+
+        # Inject a stale lease to validate the reaper guard inside the RPC.
+        query = client.table("agent_jobs")
+        stale = query.update({
+            "status": "leased", "leased_by_instance_id": worker,
+            "lease_expires_at": (now - timedelta(hours=1)).isoformat(),
+        }).eq("id", job_id).execute().data[0]
+        assert expire_lease(client, stale) is False
+        due = query.update({"not_before": (now - timedelta(hours=1)).isoformat()}).eq("id", job_id).execute().data[0]
+        assert expire_lease(client, due) is True
+        assert acquire_lease(client, job_id, worker) is not None

@@ -14,3 +14,7 @@ def get_approver_roles() -> set:
     """Lower-cased roles permitted to decide approval gates (MCO_APPROVER_ROLES)."""
     raw = get_config().get("MCO_APPROVER_ROLES") or DEFAULT_APPROVER_ROLES
     return {r.strip().lower() for r in raw.split(",") if r.strip()}
+
+
+def job_org(job: dict) -> str:
+    return job.get("org_id") or "default"

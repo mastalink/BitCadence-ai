@@ -31,13 +31,14 @@ from mco.agentd.control import CONTROL_HOST
 from mco.agentd.logs import LogAggregator
 from mco.agentd.supervisor import Supervisor
 from mco.agentd.tokens import AgentdTokenStore
-from mco.killswitch import stop_active
+from mco.killswitch import _exists_fail_closed, stop_active
 
 from .config import RuntimeConfig
 from .control import create_runtime_app, default_control_port
 from .lkg import LkgStore
 from .paths import HEARTBEAT_SECONDS, RuntimePaths, atomic_write
 from .plugins.runner import PluginRunner
+from .plugins.trust import MANIFEST_NAME
 from .supervision import RuntimeSupervisor, ServiceProcess, default_services
 
 
@@ -64,6 +65,9 @@ def build_adapter() -> Any:
 
 def _is_already_running(exc: Exception) -> bool:
     return type(exc).__name__ == "SupervisorAlreadyRunning"
+
+
+BOARD_SCHEDULER_PLUGIN = "board-scheduler"
 
 
 class Runtime:
@@ -106,10 +110,17 @@ class Runtime:
         if "foreign_owner" in inspect.signature(Supervisor.__init__).parameters:
             options["foreign_owner"] = self._foreign_owner  # never a second copy of a worker run by something else
         self._stop = threading.Event()
+        services = default_services() if services is None else services
+        # Select exactly one host at startup. An installed plugin that needs
+        # approval or is paused must never fall back to the legacy child.
+        manifest = self.paths.home / "plugins" / BOARD_SCHEDULER_PLUGIN / MANIFEST_NAME
+        self._board_scheduler_plugin = _exists_fail_closed(manifest)
+        if self._board_scheduler_plugin:
+            services = [service for service in services if service.name != "scheduler"]
         self.supervisor = RuntimeSupervisor(
             self.adapter,
             stopping=self._stop,
-            services=default_services() if services is None else services,
+            services=services,
             **options,
         )
         self.manager = FleetConfigManager(self.paths.fleet)
@@ -219,6 +230,7 @@ class Runtime:
             self.plugins = PluginRunner(
                 self.paths.home, self.adapter, blocked=lambda: self.maintenance or self._stop.is_set(),
                 say=self.note, clock=self.clock,
+                disabled_plugins=frozenset() if self._board_scheduler_plugin else frozenset({BOARD_SCHEDULER_PLUGIN}),
                 control_credentials=(self.token_store.control_token(), self.token_store.logs_token())
                 if self.serve_control else (),
             )
