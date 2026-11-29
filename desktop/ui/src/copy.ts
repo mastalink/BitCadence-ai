@@ -1,0 +1,74 @@
+import type { Health, NoticeKind } from "./health";
+import type { Tone } from "./prefs";
+import type { Page } from "./route";
+
+/** Screen names stay the same in both tones; the explanations change. */
+export const PAGE_TITLES: Record<Page, string> = {
+  now: "Now",
+  jobs: "Jobs",
+  approvals: "Approvals",
+  activity: "Activity",
+  settings: "Settings",
+};
+
+type Status = { title: string; detail: string };
+
+type Copy = {
+  pages: Record<Page, string>;
+  status: Record<Health, Status>;
+  linkedJob: string;
+};
+
+export const COPY: Record<Tone, Copy> = {
+  plain: {
+    pages: {
+      now: "What needs you, then what’s running.",
+      jobs: "All the work your helpers are doing.",
+      approvals: "Things that wait for your OK.",
+      activity: "What happened, in order.",
+      settings: "How this app looks and behaves.",
+    },
+    status: {
+      offline: { title: "Runtime offline", detail: "The desktop isn’t connected to the runtime." },
+      running: { title: "Runtime running", detail: "Your work can run." },
+      starting: { title: "Runtime starting", detail: "Give it a moment." },
+      stopping: { title: "Runtime stopping", detail: "Work is winding down." },
+      stopped: { title: "Runtime stopped", detail: "No work will run until it is started." },
+      crashed: { title: "Runtime needs help", detail: "It stopped unexpectedly. Check on this computer." },
+      observing: { title: "Another runtime is in charge", detail: "This one is only watching." },
+      maintenance: { title: "Maintenance", detail: "Work is held for now." },
+      stop_active: { title: "Stop is on", detail: "All work is paused until a person clears stop." },
+      unknown: { title: "Runtime state unclear", detail: "The runtime sent an answer this app doesn’t know." },
+    },
+    linkedJob: "A link opened one job. Its details arrive in a later update.",
+  },
+  expert: {
+    pages: {
+      now: "Runtime state, approval gates and running jobs.",
+      jobs: "Gateway job board.",
+      approvals: "Approval gates awaiting a human decision.",
+      activity: "Gateway events and audit history.",
+      settings: "Appearance, wording and per-user OS integration.",
+    },
+    status: {
+      offline: { title: "Runtime offline", detail: "No authenticated answer from the runtime control API." },
+      running: { title: "Runtime running", detail: "The supervisor reports state running." },
+      starting: { title: "Runtime starting", detail: "The supervisor reports state starting." },
+      stopping: { title: "Runtime stopping", detail: "Children are being stopped gracefully." },
+      stopped: { title: "Runtime stopped", detail: "Deliberate stop: the bootstrap will not restart it." },
+      crashed: { title: "Runtime crashed", detail: "Unexpected exit. Check bootstrap status and logs." },
+      observing: { title: "Runtime observing", detail: "Another instance holds the supervisor mutex." },
+      maintenance: { title: "Maintenance", detail: "Children stopped and schedules held." },
+      stop_active: { title: "Stop is on", detail: "Global STOP: no spawns, schedule fires or external side effects." },
+      unknown: { title: "Runtime state unclear", detail: "Unrecognized state from the runtime." },
+    },
+    linkedJob: "Deep link target job:",
+  },
+};
+
+export const NOTICES: Record<NoticeKind, { title: string; body: string }> = {
+  runtime_connected: { title: "Runtime connected", body: "The desktop can see the runtime." },
+  runtime_disconnected: { title: "Runtime offline", body: "The desktop lost contact with the runtime." },
+  stop_active: { title: "Stop is on", body: "Work is paused until stop is cleared." },
+  maintenance: { title: "Maintenance", body: "The runtime is in maintenance. Work is held." },
+};

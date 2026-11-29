@@ -3,9 +3,9 @@ name: Desktop
 on:
   push:
     branches: [main]
-    paths: ['desktop/**', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'website/fonts/**', 'website/index.html', '.github/workflows/desktop.yml']
   pull_request:
-    paths: ['desktop/**', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'website/fonts/**', 'website/index.html', '.github/workflows/desktop.yml']
 
 permissions:
   contents: read
@@ -35,6 +35,19 @@ jobs:
         run: pnpm install --frozen-lockfile && pnpm typecheck && pnpm test && pnpm build
       - name: Check built UI assets
         run: python tests/check_ui_assets.py
+      - name: Accent-colour lint
+        working-directory: desktop/ui
+        run: pnpm lint:orange
+      - name: Accessibility, shell behaviour and visual snapshots
+        working-directory: desktop/ui
+        run: pnpm test:a11y
+      - name: Keep the visual snapshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: desktop-visual-snapshots
+          path: desktop/ui/e2e-results/
+          if-no-files-found: ignore
       - name: Rust checks
         run: cargo fmt --all --check && cargo clippy --locked --workspace --all-targets -- -D warnings && cargo test --locked --workspace
       - name: Tauri release build
