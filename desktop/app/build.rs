@@ -3,6 +3,9 @@ fn main() {
         tauri_build::AppManifest::new().commands(&[
             "report_first_paint",
             "runtime_status",
+            "machine_overview",
+            "machine_inventory",
+            "machine_control",
             "gateway_jobs",
             "gateway_approvals",
             "gateway_events",

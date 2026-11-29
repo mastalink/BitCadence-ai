@@ -3,6 +3,7 @@ import { commandsFor, jobCommands, type Action } from "./commands";
 import { Brand } from "./components/Brand";
 import { CommandPalette } from "./components/CommandPalette";
 import { Connection as WebConnection } from "./components/Connection";
+import { Machine } from "./components/Machine";
 import { Notifications, type Notice } from "./components/Notifications";
 import { Settings } from "./components/Settings";
 import { COPY, LINKS, PAGE_TITLES } from "./copy";
@@ -229,7 +230,7 @@ export function App({ transport, session }: { transport: Transport; session?: We
         <h1 ref={heading} tabIndex={-1}>{PAGE_TITLES[route.page]}</h1>
         <p className="lede">{copy.pages[route.page]}</p>
         {/* A state that waits for a person follows the owner to every screen. */}
-        {!web && (route.page === "now" || attention === "") && (
+        {!web && (route.page === "now" || (route.page !== "machine" && attention === "")) && (
           <section className="card status" role="status" data-attention={attention}>
             <h2>
               <span className="indicator" data-health={health} data-attention={attention} aria-hidden="true" />
@@ -245,6 +246,15 @@ export function App({ transport, session }: { transport: Transport; session?: We
             onChange={changePrefs}
             connection={session && <WebConnection session={session} onChange={board.restart} />}
           />
+        ) : route.page === "machine" ? (
+          web ? (
+            <section className="card">
+              <h2>Desktop only</h2>
+              <p>Open BitCadence Desktop to see this machine.</p>
+            </section>
+          ) : (
+            <Machine tone={prefs.tone} />
+          )
         ) : (
           <>
             <p className="note link-state" data-link={data.link} role="status">{LINKS[prefs.tone][data.link]}</p>

@@ -5,6 +5,9 @@
   "permissions": [
     "allow-report-first-paint",
     "allow-runtime-status",
+    "allow-machine-overview",
+    "allow-machine-inventory",
+    "allow-machine-control",
     "allow-gateway-jobs",
     "allow-gateway-approvals",
     "allow-gateway-events",

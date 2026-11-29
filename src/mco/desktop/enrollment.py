@@ -22,7 +22,7 @@ from mco.orchestrator.utils import get_approver_roles
 app = typer.Typer(help="Manage native desktop enrollment.")
 CREDENTIAL_TARGET = "BitCadence Desktop Gateway"
 DESKTOP_ROLE = "desktop"
-DESKTOP_SCOPES = ("jobs:read",)
+DESKTOP_SCOPES = ("jobs:read", "agents:read")
 
 
 def is_windows() -> bool:

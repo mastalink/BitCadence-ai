@@ -24,6 +24,7 @@ use tokio_tungstenite::{
 pub use project::{Approvals, Event, Job};
 
 const JOBS: &str = "/api/jobs";
+const AGENTS: &str = "/api/agents";
 const APPROVALS: &str = "/api/jobs/approval-view";
 const EVENTS: &str = "/api/events";
 const JOB_LIMIT: &str = "500";
@@ -55,10 +56,10 @@ pub enum GatewayEvent {
     Idle,
 }
 
-/// The whole gateway surface of the desktop: four reads and one push channel. Nothing writes.
+/// The whole gateway surface of the desktop: five reads and one push channel. Nothing writes.
 fn allowed(method: &str, raw_path: &str) -> bool {
     match method {
-        "GET" => matches!(raw_path, JOBS | APPROVALS | EVENTS) || is_job_events(raw_path),
+        "GET" => matches!(raw_path, JOBS | AGENTS | APPROVALS | EVENTS) || is_job_events(raw_path),
         "WS" => raw_path == BROADCAST,
         _ => false,
     }
@@ -112,6 +113,22 @@ pub struct Gateway {
     http: reqwest::Client,
 }
 
+#[derive(Deserialize)]
+pub struct AgentPresence {
+    pub instance_id: String,
+    pub effective_status: Presence,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Presence {
+    Online,
+    Offline,
+    Disabled,
+    #[serde(other)]
+    Unknown,
+}
+
 impl Gateway {
     pub fn new() -> Result<Self, GatewayError> {
         let http = reqwest::Client::builder()
@@ -147,6 +164,11 @@ impl Gateway {
         let credential = credentials::read()?;
         self.events_with(&credential, &format!("{JOBS}/{job_id}/events"), &[])
             .await
+    }
+
+    pub async fn presence(&self) -> Result<Vec<AgentPresence>, GatewayError> {
+        let credential = credentials::read()?;
+        self.get(&credential, AGENTS, &[]).await
     }
 
     async fn jobs_with(&self, credential: &Credential) -> Result<Vec<Job>, GatewayError> {

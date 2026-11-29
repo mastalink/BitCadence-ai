@@ -6,6 +6,7 @@ use tokio_tungstenite::accept_async;
 #[test]
 fn route_gate_rejects_method_path_and_noncanonical_variants() {
     assert!(endpoint("https://gateway.example", "GET", "/api/jobs").is_ok());
+    assert!(endpoint("https://gateway.example", "GET", "/api/agents").is_ok());
     assert!(endpoint("https://gateway.example", "WS", "/ws/broadcast").is_ok());
     for path in [
         "/api/jobs/approval-view",
@@ -20,6 +21,8 @@ fn route_gate_rejects_method_path_and_noncanonical_variants() {
     }
     for (method, path) in [
         ("POST", "/api/jobs"),
+        ("POST", "/api/agents"),
+        ("GET", "/api/agents/primary-worker"),
         ("get", "/api/jobs"),
         ("HEAD", "/api/jobs"),
         ("GET", "/api/jobs/"),
@@ -42,7 +45,6 @@ fn route_gate_rejects_method_path_and_noncanonical_variants() {
             "POST",
             "/api/jobs/0f8fad5b-d9cb-469f-a165-70867728950e/approve",
         ),
-        ("GET", "/api/agents"),
         ("GET", "/api/jobs?limit=1"),
         ("GET", "/api/jobs#fragment"),
         ("GET", "/api/%6aobs"),

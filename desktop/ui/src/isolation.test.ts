@@ -42,7 +42,7 @@ test("every command the app registers is covered by the hook and the capability"
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
   const registered = /generate_handler!\[([\s\S]*?)\]/.exec(read("../../app/src/main.rs"))![1]
     .split(",")
-    .map((name) => name.trim().replace("shell::", ""))
+    .map((name) => name.trim().split("::").at(-1) ?? "")
     .filter(Boolean);
   const hook = read("../../app/isolation/validate.js");
   const capability = JSON.parse(read("../../app/capabilities/main.json")) as { permissions: string[] };
@@ -70,6 +70,23 @@ test("isolation allows only argument-free native reads", () => {
   }
   for (const cmd of ["gateway_request", "gateway_job_sample", "gateway_approve", "runtime_stop", "plugin:event|emit"]) {
     expect(() => validate({ cmd, payload: {} })).toThrow("Desktop IPC request denied");
+  }
+});
+
+test("isolation allows fixed Machine reads and runtime actions only", () => {
+  const validate = loadIsolation();
+  for (const cmd of ["machine_overview", "machine_inventory"]) {
+    const request = { cmd, payload: {} };
+    expect(validate(request)).toBe(request);
+    expect(() => validate({ cmd, payload: { path: "/v1/runtime" } })).toThrow("Desktop IPC request denied");
+  }
+  for (const action of ["stop", "enter_maintenance", "leave_maintenance"]) {
+    const request = { cmd: "machine_control", payload: { action } };
+    expect(validate(request)).toBe(request);
+    expect(() => validate({ ...request, payload: { action, confirmed: true } })).toThrow("Desktop IPC request denied");
+  }
+  for (const action of ["start", "rollback", "delete_task", { enabled: true }]) {
+    expect(() => validate({ cmd: "machine_control", payload: { action } })).toThrow("Desktop IPC request denied");
   }
 });
 

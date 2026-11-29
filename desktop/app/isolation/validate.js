@@ -4,6 +4,8 @@ window.__TAURI_ISOLATION_HOOK__ = (message) => {
   const only = (key) => isRecord && Object.keys(payload).length === 1 && Object.hasOwn(payload, key);
   const noArguments = [
     "runtime_status",
+    "machine_overview",
+    "machine_inventory",
     "gateway_jobs",
     "gateway_approvals",
     "gateway_events",
@@ -13,9 +15,14 @@ window.__TAURI_ISOLATION_HOOK__ = (message) => {
   ];
   const switches = ["set_link_handler", "set_native_notifications", "set_close_to_tray"];
   const notices = ["runtime_connected", "runtime_disconnected", "stop_active", "maintenance", "test"];
+  const controls = ["stop", "enter_maintenance", "leave_maintenance"];
   const jobId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   if (noArguments.includes(cmd)) {
     if (payload == null || (isRecord && Object.keys(payload).length === 0)) {
+      return message;
+    }
+  } else if (cmd === "machine_control") {
+    if (only("action") && controls.includes(payload.action)) {
       return message;
     }
   } else if (switches.includes(cmd)) {
