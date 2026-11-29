@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict
 import json
 from pathlib import Path
+import sqlite3
 import sys
 from tempfile import TemporaryDirectory
+import time
 from urllib.parse import urlsplit
 
 import httpx
@@ -15,15 +16,18 @@ import httpx
 from mco.runtime.bootstrap import RESTART_COUNT, write_bootstrap_status
 from mco.runtime.paths import HEARTBEAT_FILE, STALE_AFTER_SECONDS
 
+from .delivery import deliver_daily_digest, deliver_needs_you
 from .monitor import Observation, check
 
 
-def run_check(config_path: Path) -> int:
+def run_check(config_path: Path, *, now: float | None = None) -> int:
+    webhook_url = None
     try:
         config = json.loads(config_path.read_text(encoding="utf-8"))
         runtime_dir = config["runtime_dir"]
         transport = config["transport"]
-        if not isinstance(runtime_dir, str) or not runtime_dir:
+        daily_digest = config.get("daily_digest", False)
+        if not isinstance(runtime_dir, str) or not runtime_dir or type(daily_digest) is not bool:
             raise ValueError
         if transport == "webhook":
             webhook_url = config["webhook_url"]
@@ -35,18 +39,43 @@ def run_check(config_path: Path) -> int:
         elif transport != "stdout":
             raise ValueError
     except (OSError, KeyError, TypeError, ValueError):
-        print("Invalid watchdog config. Set runtime_dir and select stdout or an HTTPS webhook.", file=sys.stderr)
+        print("Invalid watchdog config. Set runtime_dir, select stdout or an HTTPS webhook, "
+              "and use a boolean for daily_digest.", file=sys.stderr)
         return 2
 
-    result = check(config_path.parent / runtime_dir)
-    payload = asdict(result)
-    print(json.dumps(payload))
-    if result.alert and transport == "webhook":
+    now = time.time() if now is None else now
+    result = check(config_path.parent / runtime_dir, now=now)
+    payload = result.payload()
+    print(json.dumps(payload), flush=True)
+
+    def deliver(document: dict) -> None:
+        if webhook_url is None:
+            print(json.dumps(document), flush=True)
+        else:
+            httpx.post(webhook_url, json=document, timeout=10).raise_for_status()
+
+    delivery_errors = (OSError, ValueError, sqlite3.Error, httpx.HTTPError, httpx.InvalidURL)
+    state_path = config_path.with_name(config_path.name + ".state.sqlite3")
+    delivery_failed = False
+    if webhook_url is not None:
         try:
-            httpx.post(webhook_url, json=payload, timeout=10).raise_for_status()
-        except (httpx.HTTPError, httpx.InvalidURL):
+            # Alerts repeat on every check and are sent before the local state file is touched.
+            if result.alert:
+                deliver(payload)
+            deliver_needs_you(
+                result, state_path=state_path, deliver=None if result.alert else lambda: deliver(payload),
+            )
+        except delivery_errors:
             print("Watchdog alert delivery failed.", file=sys.stderr)
-            return 2
+            delivery_failed = True
+    if daily_digest:
+        try:
+            deliver_daily_digest(result, now=now, state_path=state_path, deliver=deliver)
+        except delivery_errors:
+            print("Watchdog daily digest delivery failed.", file=sys.stderr)
+            delivery_failed = True
+    if delivery_failed:
+        return 2
     return int(result.alert is not None)
 
 
