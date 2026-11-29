@@ -6747,7 +6747,7 @@
           "nargs": 1,
           "is_flag": true,
           "hidden": false,
-          "help": "Run the scheduler as a child of the runtime.",
+          "help": "Run the legacy scheduler child when the board scheduler plugin is absent.",
           "prompt": null,
           "envvar": null,
           "choices": null,
@@ -7305,6 +7305,122 @@
           "path_readable": null,
           "path_writable": null,
           "anchor": "cli-mco-schedule-enable-param-help"
+        }
+      ],
+      "allow_extra_args": false,
+      "ignore_unknown_options": false
+    },
+    {
+      "path": "mco schedule import",
+      "aliases": [
+        "bitcadence schedule import"
+      ],
+      "anchor": "cli-mco-schedule-import",
+      "group": false,
+      "hidden": false,
+      "help": "Preview or apply a schedule import with optional role remapping.",
+      "source": "src/mco/cli.py",
+      "line": 891,
+      "inherited_groups": [
+        "mco",
+        "mco schedule"
+      ],
+      "parameters": [
+        {
+          "name": "source",
+          "kind": "argument",
+          "tokens": [
+            "source"
+          ],
+          "type": "PATH",
+          "required": true,
+          "default": null,
+          "multiple": false,
+          "nargs": 1,
+          "is_flag": false,
+          "hidden": false,
+          "help": "Existing BitCadence schedule YAML to import.",
+          "prompt": null,
+          "envvar": null,
+          "choices": null,
+          "min": null,
+          "max": null,
+          "path_exists": false,
+          "path_readable": true,
+          "path_writable": false,
+          "anchor": "cli-mco-schedule-import-param-source"
+        },
+        {
+          "name": "role_map",
+          "kind": "option",
+          "tokens": [
+            "--role-map"
+          ],
+          "type": "TEXT",
+          "required": false,
+          "default": null,
+          "multiple": true,
+          "nargs": 1,
+          "is_flag": false,
+          "hidden": false,
+          "help": "Map OLD=NEW. Repeat for each role.",
+          "prompt": null,
+          "envvar": null,
+          "choices": null,
+          "min": null,
+          "max": null,
+          "path_exists": null,
+          "path_readable": null,
+          "path_writable": null,
+          "anchor": "cli-mco-schedule-import-param-role-map"
+        },
+        {
+          "name": "apply",
+          "kind": "option",
+          "tokens": [
+            "--apply"
+          ],
+          "type": "BOOLEAN",
+          "required": false,
+          "default": false,
+          "multiple": false,
+          "nargs": 1,
+          "is_flag": true,
+          "hidden": false,
+          "help": "Write the validated import to the schedules file.",
+          "prompt": null,
+          "envvar": null,
+          "choices": null,
+          "min": null,
+          "max": null,
+          "path_exists": null,
+          "path_readable": null,
+          "path_writable": null,
+          "anchor": "cli-mco-schedule-import-param-apply"
+        },
+        {
+          "name": "help",
+          "kind": "option",
+          "tokens": [
+            "--help"
+          ],
+          "type": "BOOLEAN",
+          "required": false,
+          "default": null,
+          "multiple": false,
+          "nargs": 1,
+          "is_flag": true,
+          "hidden": false,
+          "help": "Show this message and exit.",
+          "prompt": null,
+          "envvar": null,
+          "choices": null,
+          "min": null,
+          "max": null,
+          "path_exists": null,
+          "path_readable": null,
+          "path_writable": null,
+          "anchor": "cli-mco-schedule-import-param-help"
         }
       ],
       "allow_extra_args": false,
@@ -9336,7 +9452,7 @@
       "hidden": false,
       "help": "Drop a job into an agent's dropbox from the terminal.",
       "source": "src/mco/cli.py",
-      "line": 2487,
+      "line": 2891,
       "inherited_groups": [
         "mco"
       ],
@@ -9534,6 +9650,30 @@
           "path_readable": null,
           "path_writable": null,
           "anchor": "cli-mco-send-param-priority"
+        },
+        {
+          "name": "not_before",
+          "kind": "option",
+          "tokens": [
+            "--not-before"
+          ],
+          "type": "TEXT",
+          "required": false,
+          "default": null,
+          "multiple": false,
+          "nargs": 1,
+          "is_flag": false,
+          "hidden": false,
+          "help": "Earliest lease time, as ISO 8601 with a UTC offset.",
+          "prompt": null,
+          "envvar": null,
+          "choices": null,
+          "min": null,
+          "max": null,
+          "path_exists": null,
+          "path_readable": null,
+          "path_writable": null,
+          "anchor": "cli-mco-send-param-not-before"
         },
         {
           "name": "help",

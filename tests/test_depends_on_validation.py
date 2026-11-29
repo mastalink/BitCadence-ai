@@ -83,3 +83,25 @@ async def test_websocket_creation_reports_unknown_dependency_without_inserting(b
     ack.assert_not_awaited()
     broadcast.assert_not_awaited()
     assert store.table("agent_jobs").select("*").execute().data == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("dependency_org", ["example-org", "default"])
+async def test_handler_validates_and_persists_caller_org(board, dependency_org):
+    _, store = board
+    dependency = str(uuid4())
+    store.table("agent_jobs").insert({"id": dependency, "status": "completed", "org_id": dependency_org}).execute()
+    error, ack, broadcast = AsyncMock(), AsyncMock(), AsyncMock()
+    await handle_job_create(store, {**JOB, "depends_on": [dependency], "org_id": dependency_org},
+                            "example-operator", "operator", "example-correlation", error, ack, broadcast,
+                            org_id="example-org")
+    if dependency_org == "example-org":
+        error.assert_not_awaited()
+        row = ack.await_args.args[0]["job"]
+        assert row["org_id"] == "example-org"
+        assert row["status"] == "pending"
+        assert row["depends_on"] == [dependency]
+    else:
+        assert "Unknown dependency" in error.await_args.args[0]
+        ack.assert_not_awaited()
+        assert len(store.table("agent_jobs").select("*").execute().data) == 1

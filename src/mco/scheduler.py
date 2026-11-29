@@ -410,6 +410,7 @@ class Schedule:
     # Governance override: force an approval gate on everything this fires,
     # even when the launcher itself doesn't require one.
     requires_approval: Optional[bool] = None
+    enabled_at: Optional[datetime] = None
 
     @property
     def is_loop(self) -> bool:
@@ -492,7 +493,7 @@ _LAUNCHER_FIELDS = {
 # Exactly one of these decides what a launcher *is*.
 _LAUNCHER_TARGETS = ("role", "workflow", "app", "url")
 _SCHEDULE_FIELDS = {
-    "launcher", "cron", "every", "timezone", "enabled", "overlap",
+    "launcher", "cron", "every", "timezone", "enabled", "enabled_at", "overlap",
     "max_iterations", "until", "until_empty", "requires_approval",
 }
 
@@ -695,6 +696,7 @@ def _parse_schedule(name: str, raw: Any, kind: str) -> Schedule:
         every=parse_duration(raw["every"], f"{label}.every") if has_every else None,
         timezone=_opt_str(raw.get("timezone")),
         enabled=bool(raw.get("enabled", True)),
+        enabled_at=parse_timestamp(raw["enabled_at"], f"{label}.enabled_at") if raw.get("enabled_at") else None,
         overlap=overlap,
         kind=kind,
         max_iterations=max_iterations,
@@ -732,6 +734,8 @@ def next_run_at(
 
     if schedule.cron:
         anchor = (state.last_run_at or state.first_seen_at) if state else None
+        if schedule.enabled_at is not None:
+            anchor = max(anchor or schedule.enabled_at, schedule.enabled_at)
         candidate = next_cron_time(schedule.cron, anchor or now - timedelta(minutes=1), schedule.timezone)
     else:
         interval = timedelta(seconds=schedule.every or 0)

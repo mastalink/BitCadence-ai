@@ -4,7 +4,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from mco.config import get_config
-from mco.orchestrator.delivery import _parse_ts
+from mco.orchestrator.utils import parse_job_timestamp as _parse_ts
 
 
 def can_run(job, role, instance, config=None):
@@ -76,11 +76,15 @@ def defer_quota(db, job, actor):
 
 
 def recover_quota(db, *, now=None):
-    cutoff = (now or datetime.now(timezone.utc)) - _RECOVERY_WINDOW
+    now = now or datetime.now(timezone.utc)
+    cutoff = now - _RECOVERY_WINDOW
     rows = (db.table('agent_jobs').select('*').eq('status', 'failed')
             .gt('lease_expires_at', cutoff.isoformat()).execute().data or [])
     recovered = []
     for job in rows:
+        deferred_until = _parse_ts(job.get('not_before'))
+        if deferred_until is not None and deferred_until > now:
+            continue
         lease_id = job.get('lease_id')
         worker = job.get('leased_by_instance_id')
         completed = _parse_ts(job.get('completed_at'))

@@ -33,5 +33,21 @@ things already defined as work to run can be scheduled; open-a-page and
 open-an-app entries are not offered.</p>
 <p>The console uses <code>GET /api/schedules</code>, <code>POST /api/schedules/preview</code>, <code>POST /api/schedules</code> and <code>POST /api/schedules/{id}/enabled</code>. Reading needs <code>jobs:read</code>;
 adding or switching one needs <code>agents:manage</code>.</p>
-</article><footer><a href="index.html">Help home</a><span>Instructions checked against source · November 2026</span><a href="#content">Back to top ↑</a></footer></main><aside aria-label="On this page"><b>On this page</b><a href="#add-one">Add one</a><a href="#what-is-behind-it">What is behind it</a></aside></div>
+<h2 id="calendar-and-importing-schedules">Calendar and importing schedules</h2>
+<p>In the web console, open <strong>Schedules → Calendar</strong> for the selected UTC week. Entries include the
+scheduled time in UTC and, when different, the schedule's local time. The calendar projects
+occurrences from the current configuration and recorded loop bounds. It does not report
+past execution, and active work or a queue becoming empty can affect future runs.
+Clients can read the same projection with <strong>GET /api/schedules/calendar</strong> using <strong>jobs:read</strong>.</p>
+<p>To import an existing BitCadence YAML file, preview it first:</p>
+<pre><code>bitcadence schedule import export.yaml --role-map legacy-reviewer=reviewer
+</code></pre>
+<p>Repeat <strong>--role-map OLD=NEW</strong> for each role to change. The mapping applies to job targets,
+escalation roles and loop queue checks. Update pinned instances in the source before changing
+their roles. Add <strong>--apply</strong> to write new entries. An identical rerun changes nothing and
+a conflicting name stops the entire import. Import changes configuration only.</p>
+<p>Cron times use the configured IANA time zone. A time in a spring-forward gap moves forward
+by the size of the gap. During fall-back, a repeated wall time fires once at its first
+occurrence. If two entries in one cron expression resolve to the same instant, it fires once.</p>
+</article><footer><a href="index.html">Help home</a><span>Instructions checked against source · November 2026</span><a href="#content">Back to top ↑</a></footer></main><aside aria-label="On this page"><b>On this page</b><a href="#add-one">Add one</a><a href="#what-is-behind-it">What is behind it</a><a href="#calendar-and-importing-schedules">Calendar and importing schedules</a></aside></div>
 <dialog id="search-dialog"><div class="search-bar"><input id="search" type="search" placeholder="What would you like to do?" aria-label="Search guides and commands" autocomplete="off"><button id="search-close" aria-label="Close search">Esc</button></div><div id="search-status" role="status">Type a task, command or feature.</div><div id="search-results"></div></dialog><div id="announcement" class="sr-only" role="status"></div></body></html>

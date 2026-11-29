@@ -17,6 +17,8 @@ from typing import Any, Optional
 import httpx
 import yaml
 
+from mco.orchestrator.utils import eligible_since
+
 
 MILESTONE_STATES = {"done", "next", "blocked"}
 PROJECT_STATES = {"active", "paused"}
@@ -460,6 +462,7 @@ def read_gpu_state(
     *,
     runner=_default_runner,
     fetcher=_default_fetcher,
+    now: Optional[datetime] = None,
 ) -> dict[str, Any]:
     """Read GPU ownership and queue sources independently and fail soft."""
 
@@ -510,8 +513,24 @@ def read_gpu_state(
             warnings.append("GPU utilization was unavailable.")
 
     terms = [str(term) for term in config.get("stage_terms", []) if str(term).strip()]
-    board_queue = [job for job in jobs if _gpu_job(job, terms)]
-    stamps = [stamp for stamp in (_job_time(job) for job in board_queue) if stamp]
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    board_count = 0
+    stamps = []
+    for job in jobs:
+        if not _gpu_job(job, terms):
+            continue
+        deferred_until = parse_timestamp(job.get("not_before"))
+        if deferred_until is not None and deferred_until > now:
+            continue
+        board_count += 1
+        eligible = eligible_since(job, parse=parse_timestamp)
+        clock = _job_time(job)
+        if eligible is not None and (clock is None or eligible > clock):
+            clock = eligible
+        if clock is not None:
+            stamps.append(clock)
     queued_since = min(stamps).isoformat() if stamps else None
     idle = holder in (None, "") and running_count == 0 and (utilization is None or utilization <= 5)
     return {
@@ -521,7 +540,7 @@ def read_gpu_state(
         "utilization_percent": utilization,
         "memory": memory,
         "running": running_count,
-        "queued": comfy_pending + len(board_queue),
+        "queued": comfy_pending + board_count,
         "queued_since": queued_since,
         "idle": idle,
         "warnings": warnings,
@@ -661,8 +680,8 @@ def compute_flow_flags(
             )
 
     for job in jobs:
-        created = parse_timestamp(job.get("created_at"))
-        if job.get("status") == "pending" and created and now_utc - created > timedelta(hours=pending_hours):
+        eligible = eligible_since(job, parse=parse_timestamp)
+        if job.get("status") == "pending" and eligible and now_utc - eligible > timedelta(hours=pending_hours):
             flags.append(
                 _flag(
                     "job_pending",
@@ -670,7 +689,7 @@ def compute_flow_flags(
                     "A job has waited too long",
                     f"{job.get('title') or 'Untitled job'} has been pending more than {pending_hours} hours.",
                     project_id=_project_for_job(projects, job.get("id")),
-                    observed_at=created.isoformat(),
+                    observed_at=eligible.isoformat(),
                 )
             )
 
@@ -746,7 +765,7 @@ def build_portfolio_snapshot(
         }
         if repository.get("warning") and snapshot["health"] != "red":
             snapshot["health"] = "amber"
-    gpu = read_gpu_state(config.get("gpu", {}), jobs, runner=runner, fetcher=fetcher)
+    gpu = read_gpu_state(config.get("gpu", {}), jobs, runner=runner, fetcher=fetcher, now=now)
     cpu = cpu_queue_snapshot(jobs)
     workers = worker_snapshot(agents)
     publishing = read_publishing_state(config.get("publishing", {}), runner=runner)

@@ -52,6 +52,8 @@ async def handle_job_create(
     send_error: Callable[[str, str], Coroutine[Any, Any, None]],
     send_ack: Callable[[Dict[str, Any]], Coroutine[Any, Any, None]],
     broadcast_event: Callable[[str, Dict[str, Any]], Coroutine[Any, Any, None]],
+    *,
+    org_id: str = "default",
 ) -> None:
     """Handle creation of a new job on the Job Board."""
     title = payload.get("title")
@@ -73,10 +75,11 @@ async def handle_job_create(
     try:
         not_before = normalize_not_before(payload.get("not_before"))
         status = await run_in_threadpool(
-            _initial_status, db_client, depends_on, requires_approval
+            _initial_status, db_client, depends_on, requires_approval, org_id
         )
 
         data = {
+            "org_id": org_id,
             "title": title,
             "description": description,
             "source_agent_id": source_agent_id,

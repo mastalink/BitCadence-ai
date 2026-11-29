@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 from mco.config import get_config
 from mco.orchestrator.audit import record_event
-from mco.orchestrator.delivery import _parse_ts
+from mco.orchestrator.utils import eligible_since
 
 
 def all_jobs(db, org=None):
@@ -32,7 +32,7 @@ def stale_candidates(db, *, org=None, now=None, config=None, waiting_only=False)
     by_id = {(j.get('org_id') or 'default', j['id']): j for j in jobs}
 
     def old(j):
-        ts = _parse_ts(j.get('created_at'))
+        ts = eligible_since(j)
         return ts is not None and ts <= cutoff
 
     def abandoned(j, seen):
