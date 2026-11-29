@@ -976,7 +976,7 @@ def list_schedules():
 
 
 def _set_schedule_enabled(name: str, enabled: bool) -> None:
-    """Flip `enabled` on one schedule/loop, preserving the rest of the file byte-for-byte.
+    """Toggle one schedule or loop while preserving the YAML comments.
 
     Deliberately a surgical text edit rather than parse-and-redump: PyYAML's
     safe_dump discards every comment, so a one-word toggle would silently
@@ -998,7 +998,7 @@ def _set_schedule_enabled(name: str, enabled: bool) -> None:
 
 
 def _edit_schedule_enabled(path: Path, name: str, enabled: bool) -> None:
-    from mco.runtime.paths import atomic_write
+    from mco import schedules_plain
 
     _, schedules = _load_schedules_or_exit(path)  # validate + friendly errors first
     if name not in schedules:
@@ -1007,46 +1007,13 @@ def _edit_schedule_enabled(path: Path, name: str, enabled: bool) -> None:
             console.print(f"[dim]Defined:[/dim] {', '.join(sorted(schedules))}")
         raise typer.Exit(code=1)
 
-    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
-    section, entry_indent, entry_line = None, None, None
-    for index, line in enumerate(lines):
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        indent = len(line) - len(line.lstrip())
-        if indent == 0:
-            header = stripped.partition("#")[0].rstrip()
-            section = header.rstrip(":") if header.endswith(":") else None
-            continue
-        if section in ("schedules", "loops") and stripped.rstrip(":") == name and stripped.endswith(":"):
-            entry_indent, entry_line = indent, index
-            break
-
-    if entry_line is None:  # validated above, so this means an unusual layout
+    try:
+        schedules_plain._edit_enabled(path, schedules[name], enabled)
+    except schedules_plain.ScheduleWordsError:
         console.print(f"[red][X] Could not locate '{name}' in {path}.[/red]")
         console.print("[dim]Edit the file directly to set 'enabled'.[/dim]")
         raise typer.Exit(code=1)
 
-    value = "true" if enabled else "false"
-    field_indent = entry_indent + 2
-    # Walk the entry's own block looking for an existing `enabled:` to replace.
-    cursor = entry_line + 1
-    while cursor < len(lines):
-        line = lines[cursor]
-        if line.strip() and (len(line) - len(line.lstrip())) <= entry_indent:
-            break  # left this entry's block
-        if line.strip().startswith("enabled:"):
-            lines[cursor] = f"{' ' * (len(line) - len(line.lstrip()))}enabled: {value}\n"
-            break
-        if line.strip():
-            field_indent = len(line) - len(line.lstrip())
-        cursor += 1
-    else:
-        cursor = len(lines)
-    if cursor >= len(lines) or not lines[cursor].strip().startswith("enabled:"):
-        lines.insert(entry_line + 1, f"{' ' * field_indent}enabled: {value}\n")
-
-    atomic_write(path, "".join(lines).encode("utf-8"))
     kind = "loop" if schedules[name].is_loop else "schedule"
     console.print(f"[green][OK][/green] {kind} '{name}' is now {'enabled' if enabled else 'disabled'}.")
 

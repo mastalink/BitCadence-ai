@@ -393,7 +393,6 @@ function HelpersPage() {
           </div>
         </div>
       ) : null}
-      {live ? <ScheduleCalendar store={store} revision={data} /> : null}
       {live && data && !list.length ? <div className="hp-card">No helpers yet. Choose "+ Add a helper" to start.</div> : null}
       <div className="hp-grid">
         {list.map((h) => (
@@ -642,6 +641,7 @@ function SchedulesPage() {
       {!live ? <div className="hp-card">Connect to your BitCadence in Settings first, then your schedules show up here.</div> : null}
       {error ? <div className="hp-error" role="alert" style={{ marginBottom: 14 }}>{error}</div> : null}
       <div role="status" aria-live="polite">{note ? <div className="hp-card">{note}</div> : null}</div>
+      {live ? <ScheduleCalendar store={store} revision={data} /> : null}
       {live && data && !list.length ? <div className="hp-card">Nothing is scheduled yet.</div> : null}
       <div className="hp-grid" style={{ marginBottom: 14 }}>
         {list.map((item) => (

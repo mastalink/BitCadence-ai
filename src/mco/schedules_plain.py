@@ -418,6 +418,12 @@ def _set_enabled(path: Path, name: str, on: bool) -> None:
         raise ScheduleWordsError("I can't read your schedules right now.") from exc
     if name not in schedules:
         raise ScheduleWordsError(f"I couldn't find a schedule called {name!r}.")
+    _edit_enabled(path, schedules[name], on)
+
+
+def _edit_enabled(path: Path, schedule: scheduler.Schedule, on: bool) -> None:
+    """Update one validated schedule while the caller holds the file lock."""
+    name = schedule.name
     lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
     section, entry_indent, entry_line = None, 0, None
     for index, line in enumerate(lines):
@@ -435,7 +441,6 @@ def _set_enabled(path: Path, name: str, on: bool) -> None:
     if entry_line is None:
         raise ScheduleWordsError("Your schedules file is laid out in a way I won't change on my own. Edit it by hand.")
     values = {"enabled": "true" if on else "false"}
-    schedule = schedules[name]
     if on and not schedule.enabled and schedule.cron:
         values["enabled_at"] = datetime.now(timezone.utc).isoformat()
 

@@ -464,7 +464,11 @@ def test_console_schedules_page_calls_the_schedules_api_and_is_in_the_bundle():
     page, store, shell = (_read(p) for p in ("2ed3f6b1", "47e66145", "8ec84a72"))
     for path in ('api("/api/schedules")', 'api("/api/schedules/preview"', 'api("/api/schedules", {', '"/enabled"'):
         assert path in store
-    assert "store.schedulesList()" in page and "store.schedulePreview(" in page
+    schedules_page = page.split("function SchedulesPage()", 1)[1].split("// ----- Settings", 1)[0]
+    helpers_page = page.split("function HelpersPage()", 1)[1].split("function ConnectPage()", 1)[0]
+    assert "store.schedulesList()" in schedules_page and "store.schedulePreview(" in schedules_page
+    assert "{live ? <ScheduleCalendar store={store} revision={data} /> : null}" in schedules_page
+    assert "<ScheduleCalendar" not in helpers_page
     assert "store.addSchedule(" in page and "store.setScheduleOn(" in page
     assert "<SchedulesPage />" in shell and 'label: "Schedules"' in shell
     result = subprocess.run([sys.executable, str(ROOT / "scripts/build_console.py"), "verify"], cwd=ROOT,

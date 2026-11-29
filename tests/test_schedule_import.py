@@ -151,7 +151,8 @@ def test_unfired_cron_catches_up_once_after_hold(tmp_path, monkeypatch):
     assert launcher.tick(None, source, state, now=utc(3, 10, 9, 1)) == []
 
 
-def test_reenabled_cron_resumes_at_next_occurrence(tmp_path, monkeypatch):
+@pytest.mark.parametrize("via_cli", [False, True], ids=["plain", "cli"])
+def test_reenabled_cron_resumes_at_next_occurrence(tmp_path, monkeypatch, via_cli):
     from mco import schedules_plain
 
     source, state = tmp_path / "schedules.yaml", tmp_path / "state.json"
@@ -166,10 +167,19 @@ def test_reenabled_cron_resumes_at_next_occurrence(tmp_path, monkeypatch):
             return enabled_at.astimezone(tz)
 
     monkeypatch.setattr(schedules_plain, "datetime", Clock)
+
+    def set_enabled(on):
+        if via_cli:
+            command = "enable" if on else "disable"
+            result = CliRunner().invoke(app, ["schedule", command, "example-daily"])
+            assert result.exit_code == 0, result.output
+        else:
+            schedules_plain.set_enabled("example-daily", on)
+
     assert [row["action"] for row in launcher.tick(None, source, state, now=utc(4, 1, 6, 30))] == ["fired"]
-    schedules_plain.set_enabled("example-daily", False)
+    set_enabled(False)
     assert launcher.tick(None, source, state, now=utc(4, 2, 9)) == []
-    schedules_plain.set_enabled("example-daily", True)
+    set_enabled(True)
     assert launcher.tick(None, source, state, now=enabled_at) == []
     assert launcher.load_state(state)["example-daily"].iterations == 1
     assert [row["action"] for row in launcher.tick(None, source, state, now=utc(4, 4, 6, 30))] == ["fired"]
