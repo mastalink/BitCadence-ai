@@ -1915,7 +1915,7 @@
       "effect": "read",
       "verification": "source_implemented",
       "source": "src/mco/console_src/2ed3f6b1-e1c6-43fc-8b29-31917195cbd5.js",
-      "line": 419,
+      "line": 418,
       "source_anchor": "function ConnectPage(",
       "documentation": "gui-reference.md#connect-an-ai"
     },
@@ -1927,7 +1927,7 @@
       "effect": "client_config_write",
       "verification": "source_implemented",
       "source": "src/mco/console_src/2ed3f6b1-e1c6-43fc-8b29-31917195cbd5.js",
-      "line": 419,
+      "line": 418,
       "source_anchor": "function ConnectPage(",
       "documentation": "gui-reference.md#connect-an-ai"
     },
@@ -1939,7 +1939,7 @@
       "effect": "client_config_write",
       "verification": "source_implemented",
       "source": "src/mco/console_src/2ed3f6b1-e1c6-43fc-8b29-31917195cbd5.js",
-      "line": 419,
+      "line": 418,
       "source_anchor": "function ConnectPage(",
       "documentation": "gui-reference.md#connect-an-ai"
     },
@@ -1951,7 +1951,7 @@
       "effect": "configuration_test_or_copy",
       "verification": "source_implemented",
       "source": "src/mco/console_src/2ed3f6b1-e1c6-43fc-8b29-31917195cbd5.js",
-      "line": 419,
+      "line": 418,
       "source_anchor": "function ConnectPage(",
       "documentation": "gui-reference.md#connect-an-ai"
     },
@@ -1963,7 +1963,7 @@
       "effect": "configuration_test_or_copy",
       "verification": "source_implemented",
       "source": "src/mco/console_src/2ed3f6b1-e1c6-43fc-8b29-31917195cbd5.js",
-      "line": 419,
+      "line": 418,
       "source_anchor": "function ConnectPage(",
       "documentation": "gui-reference.md#connect-an-ai"
     },
@@ -1975,7 +1975,7 @@
       "effect": "configuration_test_or_copy",
       "verification": "source_implemented",
       "source": "src/mco/console_src/2ed3f6b1-e1c6-43fc-8b29-31917195cbd5.js",
-      "line": 419,
+      "line": 418,
       "source_anchor": "function ConnectPage(",
       "documentation": "gui-reference.md#connect-an-ai"
     },
@@ -1987,7 +1987,7 @@
       "effect": "draft",
       "verification": "source_implemented",
       "source": "src/mco/console_src/2ed3f6b1-e1c6-43fc-8b29-31917195cbd5.js",
-      "line": 580,
+      "line": 579,
       "source_anchor": "function SchedulesPage(",
       "documentation": "gui-reference.md#schedules"
     },
@@ -1999,7 +1999,7 @@
       "effect": "draft",
       "verification": "source_implemented",
       "source": "src/mco/console_src/2ed3f6b1-e1c6-43fc-8b29-31917195cbd5.js",
-      "line": 580,
+      "line": 579,
       "source_anchor": "function SchedulesPage(",
       "documentation": "gui-reference.md#schedules"
     },
@@ -2011,7 +2011,7 @@
       "effect": "draft",
       "verification": "source_implemented",
       "source": "src/mco/console_src/2ed3f6b1-e1c6-43fc-8b29-31917195cbd5.js",
-      "line": 580,
+      "line": 579,
       "source_anchor": "function SchedulesPage(",
       "documentation": "gui-reference.md#schedules"
     },
@@ -2023,7 +2023,7 @@
       "effect": "draft",
       "verification": "source_implemented",
       "source": "src/mco/console_src/2ed3f6b1-e1c6-43fc-8b29-31917195cbd5.js",
-      "line": 580,
+      "line": 579,
       "source_anchor": "function SchedulesPage(",
       "documentation": "gui-reference.md#schedules"
     },
@@ -2035,7 +2035,7 @@
       "effect": "draft",
       "verification": "source_implemented",
       "source": "src/mco/console_src/2ed3f6b1-e1c6-43fc-8b29-31917195cbd5.js",
-      "line": 580,
+      "line": 579,
       "source_anchor": "function SchedulesPage(",
       "documentation": "gui-reference.md#schedules"
     },
@@ -2047,7 +2047,7 @@
       "effect": "draft",
       "verification": "source_implemented",
       "source": "src/mco/console_src/2ed3f6b1-e1c6-43fc-8b29-31917195cbd5.js",
-      "line": 580,
+      "line": 579,
       "source_anchor": "function SchedulesPage(",
       "documentation": "gui-reference.md#schedules"
     },
@@ -2059,7 +2059,7 @@
       "effect": "draft",
       "verification": "source_implemented",
       "source": "src/mco/console_src/2ed3f6b1-e1c6-43fc-8b29-31917195cbd5.js",
-      "line": 580,
+      "line": 579,
       "source_anchor": "function SchedulesPage(",
       "documentation": "gui-reference.md#schedules"
     },
@@ -2071,7 +2071,7 @@
       "effect": "draft",
       "verification": "source_implemented",
       "source": "src/mco/console_src/2ed3f6b1-e1c6-43fc-8b29-31917195cbd5.js",
-      "line": 580,
+      "line": 579,
       "source_anchor": "function SchedulesPage(",
       "documentation": "gui-reference.md#schedules"
     },
@@ -2083,7 +2083,7 @@
       "effect": "schedule_write",
       "verification": "source_implemented",
       "source": "src/mco/console_src/2ed3f6b1-e1c6-43fc-8b29-31917195cbd5.js",
-      "line": 580,
+      "line": 579,
       "source_anchor": "function SchedulesPage(",
       "documentation": "gui-reference.md#schedules"
     },
@@ -2095,7 +2095,7 @@
       "effect": "schedule_write",
       "verification": "source_implemented",
       "source": "src/mco/console_src/2ed3f6b1-e1c6-43fc-8b29-31917195cbd5.js",
-      "line": 580,
+      "line": 579,
       "source_anchor": "function SchedulesPage(",
       "documentation": "gui-reference.md#schedules"
     },
@@ -3979,7 +3979,7 @@
     },
     {
       "path": "src/mco/console_src/2ed3f6b1-e1c6-43fc-8b29-31917195cbd5.js",
-      "sha256": "4d3a3d7baaa77896d1566e8bddb87f5635390c19e24e40d208d3640686ffb758"
+      "sha256": "cadae908b5ae8ab37b36e052f7814af44839d7894b32267aacd2246ff5c8f540"
     },
     {
       "path": "src/mco/console_src/32c20ad6-cc53-43b3-a432-3a75e249b495.js",
@@ -4039,7 +4039,7 @@
     },
     {
       "path": "src/mco/schedules_plain.py",
-      "sha256": "a22e72583e3f06c1ce8be6199ba7c655df8e28861c7e7bf6406505ec08b99f7e"
+      "sha256": "4a78d78a4efa6510475a030056a408a9bbd7efcd04dfec96c4bd7a22a48c1a2d"
     }
   ],
   "source_files": [

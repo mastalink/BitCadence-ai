@@ -30,6 +30,10 @@ I didn't understand "every second tuesday". Try "every weekday at 2 AM".
 
 `--yes` saves without asking.
 
+When `bitcadence schedule enable` re-enables a paused cron schedule, it records the current
+UTC time as `enabled_at` in the schedules file. The schedule resumes at the next occurrence
+after that time and preserves its run history.
+
 ## What is behind it
 
 The choices are written to `~/.mco/schedules.yaml`, the same file the original
@@ -46,7 +50,8 @@ adding or switching one needs `agents:manage`.
 
 ## Calendar and importing schedules
 
-In the web console, open **Schedules → Calendar** for the selected UTC week. Entries include the
+Open **Schedules** in the connected web console. The **Calendar** appears above the schedule
+cards. Use **Previous week** or **Next week** to browse UTC weeks. Entries include the
 scheduled time in UTC and, when different, the schedule's local time. The calendar projects
 occurrences from the current configuration and recorded loop bounds. It does not report
 past execution, and active work or a queue becoming empty can affect future runs.
