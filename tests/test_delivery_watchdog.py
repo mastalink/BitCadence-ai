@@ -309,3 +309,34 @@ class TestGatewayWiring:
         result = asyncio.run(health.delivery_once())
         assert sent == [("job_pending", "job-1")]
         assert pushed == [result]
+
+
+@pytest.mark.parametrize("fallbacks", [(), ("claude",)])
+def test_stall_windows_start_when_deferred_work_becomes_eligible(db, fallbacks, monkeypatch):
+    from mco import localstore
+
+    now = _now()
+    clock = [now]
+    monkeypatch.setattr(localstore, "_now_iso", lambda: clock[0].isoformat())
+    eligible = now + timedelta(days=3)
+    _job(db, age_seconds=3 * STALL)
+    db.table("agent_jobs").update({"not_before": eligible.isoformat()}).eq("id", "job-1").execute()
+    options = dict(config=BASE, online_roles=_online(*fallbacks))
+    for instant in (now, now + timedelta(seconds=STALL), eligible + timedelta(seconds=STALL - 1)):
+        assert _sweep_primary(db, now=instant, **options).broadcasts == []
+        assert _row(db)["target_agent_id"] == "codex-primary"
+    assert _events(db) == []
+
+    record_event(db, "job-1", delivery.REKICKED, "system", "delivery")
+    clock[0] = eligible + timedelta(seconds=STALL)
+    kick = _sweep_primary(db, now=clock[0], **options)
+    assert kick.rekicked == ["job-1"]
+    assert _sweep_primary(db, now=eligible + timedelta(seconds=2 * STALL - 1), **options).broadcasts == []
+    clock[0] = eligible + timedelta(seconds=2 * STALL)
+    followup = _sweep_primary(db, now=clock[0], **options)
+    if fallbacks:
+        assert followup.rerouted == ["job-1"]
+        assert _row(db)["target_agent_id"] == "claude-primary"
+    else:
+        assert followup.escalated == ["job-1"]
+        assert _row(db)["target_agent_id"] == "codex-primary"

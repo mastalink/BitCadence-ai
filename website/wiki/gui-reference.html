@@ -469,81 +469,34 @@
 </table>
 <p>The <strong>Edition</strong> table is read-only feature availability evidence, not an activation of disabled paid capabilities. Changing the Edition setting does not substitute for required licensing/configuration. <strong>Connectors</strong> lists health and supported actions; <strong>Sync now</strong> imports connector work and reports counts. Unlike the everyday console, this page offers Sync without requiring a preceding successful Test. Correct credentials and inspect health before invoking it.</p>
 <h2 id="windows-local-control-and-tray">Windows Local Control and tray</h2>
-<p>See <a href="desktop-app-and-tray.html#1-installation-one-click-installer-desktop-shortcut">installation/shortcut setup</a>. The following controls are verified in <code>src/mco/desktop/app.py</code> and <code>controller.py</code>; no live start/stop was performed for this guide.</p>
+<p>The Windows Tkinter desktop is a read-only observer of the local runtime. See the <a href="desktop-app-and-tray.html">desktop and sign-in guide</a> for installation and task registration.</p>
 <table>
 <thead>
 <tr>
 <th>Control</th>
-<th>Steps and actual scope</th>
-<th>Expected feedback / recovery</th>
+<th>Behavior</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Start all</td>
-<td>Starts gateway, waits for readiness, then scheduler and configured enabled workers. Already-running external matches are recognized.</td>
-<td>Inspect each row, not only global Gateway ready. Worker failures can be reported while other components start.</td>
-</tr>
-<tr>
-<td>Stop all</td>
-<td>Stops configured components, including exact matching external processes belonging to the same user, and disables/ends their scheduled tasks.</td>
-<td>Can interrupt active executors. Inspect component rows and logs; it is broader than Exit.</td>
-</tr>
-<tr>
-<td>Restart all</td>
-<td>Stop all then Start all.</td>
-<td>May interrupt active work and leave scheduled tasks disabled. Verify the complete stack afterward.</td>
-</tr>
-<tr>
 <td>Component row</td>
-<td>Select a row to filter the bottom log viewer to its last 100 lines. State/Process/Last error show component evidence.</td>
-<td>External workers retain their original logs; an empty app log is not evidence they are silent.</td>
-</tr>
-<tr>
-<td>Start selected</td>
-<td>Select one component then Start selected. The table allows one row; selected actions disable with no selection or while busy.</td>
-<td>Gateway must be ready before scheduler/workers.</td>
-</tr>
-<tr>
-<td>Stop selected</td>
-<td>Select the intended component then Stop selected.</td>
-<td>Stops its process tree/exact external match and disables its matching scheduled task.</td>
-</tr>
-<tr>
-<td>Restart selected</td>
-<td>Select the component then Restart selected.</td>
-<td>Stop then start; inspect the row and work ownership before/after.</td>
+<td>Select a component to filter the runtime logs. The row shows its state, PID and last error.</td>
 </tr>
 <tr>
 <td>Open console</td>
-<td>Opens the configured local <code>/console</code> in the default browser.</td>
-<td>It does not start the server or authenticate that browser automatically.</td>
-</tr>
-<tr>
-<td>Fleet settings</td>
-<td>Opens the fleet TOML in Notepad, creating a starter file if absent. Save intentionally.</td>
-<td>This button can write/create a file even before Reload. See <a href="sidecars-and-fleet-daemons.html#supported-fields">fleet schema</a>.</td>
-</tr>
-<tr>
-<td>Apply fleet changes…</td>
-<td>Reviews added/changed/removed names. Cancel changes nothing; confirm invokes existing reconciliation. Changed/removed components may stop, including exact external matches.</td>
-<td>Added definitions are configured, not started. The file is read again on apply; verify state before/after.</td>
-</tr>
-<tr>
-<td>Move workers into app…</td>
-<td>Reviews components, observed states/PIDs and enabled tasks. Cancel changes nothing; confirm disables matching tasks, stops configured trees, then starts app supervision.</td>
-<td>Do between jobs with authorization. Work/lease status is unknown; process presence does not prove a between-job window. Scope is rechecked on apply.</td>
+<td>Opens the local gateway's browser console.</td>
 </tr>
 <tr>
 <td>Window X</td>
-<td>Hides the window if tray support exists; otherwise exits.</td>
-<td>Tray fallback explicitly warns that close exits.</td>
+<td>Hides the observer in the tray when available, or exits it.</td>
+</tr>
+<tr>
+<td>Tray menu</td>
+<td>Opens the observer, opens the console, or exits the observer. Runtime execution continues.</td>
 </tr>
 </tbody>
 </table>
-<p>Right-click the tray icon: <strong>Open BitCadence</strong> restores the control window; <strong>Start all</strong>, <strong>Stop all</strong> and <strong>Open console</strong> have the same scope as above; <strong>Exit</strong> shuts down only supervisor-owned child processes and exits. Exact external workers remain unless Stop was used. A second shortcut launch brings forward the existing app; <code>--start-all</code> can also request a start in that instance.</p>
-<p>“Scheduled workers are still enabled” means duplicate-start protection refused a new app-owned worker. Existing scheduled workers may still run. Either keep their current management or intentionally use Move workers into app between jobs. Do not kill arbitrary Python processes or erase <code>~/.mco</code> as a first recovery step. Read the specific component Last error and original log. Readiness alone does not establish a usable fleet.</p>
-<p>Autostart is configured through the <a href="desktop-app-and-tray.html#5-configuring-autostart-on-sign-in">autostart script</a>, not a checkbox in this window. There is no GUI port editor or updater; launcher options/configuration and the documented installation update process provide those capabilities.</p>
+<p>Use the runtime CLI to manage the runtime and its bootstrap. The status line distinguishes offline, stale, unreachable, running, maintenance and quiesced states.</p>
 <h2 id="coverage-and-limits">Coverage and limits</h2>
 <p>The machine-readable <a href="_review/gui-feature-coverage.json">GUI feature coverage</a> maps grouped controls to this guide and current component/function source anchors. It covers thirteen console destinations, Score/detail views, five dashboard pages and lock/modal flows, Windows/tray actions and current server settings. Unreachable legacy components are separate. Source hashes are refreshed at final freeze only.</p>
 <p>This is static source verification. Authentication, browser keyboard/assistive-technology behavior, remote host differences, external provider tests, downloads, live job transitions and Windows task handoffs require separate controlled runtime checks. No production jobs, schedules, tokens, services, approvals or GPU work were changed while writing it. Proposed improvements and known mismatches are in <a href="UX-REVIEW.html">UX review</a>.</p>

@@ -27,6 +27,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Optional
 
 from mco.config import get_config
+from mco.orchestrator.utils import eligible_since, parse_job_timestamp as _parse_ts
 
 logger = logging.getLogger("mco.orchestrator.delivery")
 
@@ -109,31 +110,23 @@ class SweepResult:
     jev_annotations: list = field(default_factory=list)
 
 
-def _parse_ts(value: Any) -> Optional[datetime]:
-    if not value:
-        return None
-    try:
-        ts = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-    except (TypeError, ValueError):
-        return None
-    return ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
-
-
-def _delivery_state(job: dict, events: list) -> tuple[Optional[datetime], set, int]:
+def _delivery_state(clock: Optional[datetime], events: list, *,
+                    deferred_until: Optional[datetime] = None) -> tuple[Optional[datetime], set, int]:
     """(stall clock start, progress events since then, reroutes so far)."""
-    clock = _parse_ts(job.get("created_at"))
     since: set = set()
     reroutes = 0
     for event in events:
         name = event.get("event")
         if name in _ANNOTATION_EVENTS:
             continue
+        ts = _parse_ts(event.get("created_at"))
+        if deferred_until is not None and (ts is None or ts < deferred_until):
+            continue
         if name == REROUTED:
             reroutes += 1
         if name in _PROGRESS_EVENTS:
             since.add(name)
             continue
-        ts = _parse_ts(event.get("created_at"))
         if ts is not None and (clock is None or ts >= clock):
             clock = ts
             since = set()
@@ -251,8 +244,13 @@ def sweep(
     for job in jobs:
         if job.get("archived"):
             continue
+        clock = eligible_since(job)
+        if clock is not None and clock > now:
+            continue
         job_id = job.get("id")
-        clock, since, reroutes = _delivery_state(job, get_events(db, job_id))
+        clock, since, reroutes = _delivery_state(
+            clock, get_events(db, job_id), deferred_until=_parse_ts(job.get("not_before")),
+        )
         if clock is None:
             continue
         age = (now - clock).total_seconds()

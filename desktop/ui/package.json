@@ -8,6 +8,8 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "lint:orange": "node scripts/lint-orange.mjs",
+    "test:a11y": "playwright test",
     "build": "vite build"
   },
   "dependencies": {
@@ -16,6 +18,8 @@
     "react-dom": "19.2.9"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.1",
     "@tauri-apps/cli": "2.12.6",
     "@types/node": "24.10.1",
     "@types/react": "19.2.18",

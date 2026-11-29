@@ -1,0 +1,9 @@
+schema = "bitcadence.plugin/1"
+id = "board-scheduler"
+
+[identity]
+instance = "board-scheduler"
+role = "scheduler"
+
+[processes.board]
+argv = ["python", "board.py"]

@@ -1,0 +1,43 @@
+import { PAGE_TITLES } from "./copy";
+import type { Prefs } from "./prefs";
+import { PAGES, type Page } from "./route";
+
+export type Action =
+  | { type: "go"; page: Page }
+  | { type: "prefs"; change: Partial<Prefs> }
+  | { type: "notifications" };
+
+export type Command = { id: string; label: string; keywords: string; action: Action };
+
+export function commandsFor(prefs: Prefs): Command[] {
+  const go: Command[] = PAGES.map((page) => ({
+    id: `go-${page}`,
+    label: `Go to ${PAGE_TITLES[page]}`,
+    keywords: "open screen page",
+    action: { type: "go", page },
+  }));
+  const themes: Command[] = (["light", "dark", "system"] as const)
+    .filter((theme) => theme !== prefs.theme)
+    .map((theme) => ({
+      id: `theme-${theme}`,
+      label: theme === "system" ? "Match the system theme" : `Use ${theme} theme`,
+      keywords: "appearance colour color mode",
+      action: { type: "prefs", change: { theme } },
+    }));
+  const tone = prefs.tone === "plain" ? "expert" : "plain";
+  return [
+    ...go,
+    ...themes,
+    { id: `tone-${tone}`, label: `Use ${tone} wording`, keywords: "tone language", action: { type: "prefs", change: { tone } } },
+    { id: "notifications", label: "Show notifications", keywords: "alerts messages", action: { type: "notifications" } },
+  ];
+}
+
+/** Every typed word must appear in the label or keywords. */
+export function filterCommands(commands: Command[], query: string): Command[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return commands.filter((command) => {
+    const text = `${command.label} ${command.keywords}`.toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+}

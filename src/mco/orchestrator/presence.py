@@ -25,6 +25,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Iterable, Optional
 
+from mco.orchestrator.utils import eligible_since, parse_job_timestamp
+
 WORKING = "working"
 STANDBY = "standby"
 BROKEN = "broken"
@@ -53,16 +55,6 @@ def connected_instances() -> Optional[set]:
         return set(_connected_probe())
     except Exception:
         return None
-
-
-def _parse_ts(value: Any) -> Optional[datetime]:
-    if not value:
-        return None
-    try:
-        ts = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-    except (TypeError, ValueError):
-        return None
-    return ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
 
 
 def _addressed_to(job: dict, row: dict) -> bool:
@@ -127,6 +119,11 @@ def describe_fleet(
     for event in delivery_events:
         detail = event.get("detail") or {}
         pending_job = pending_by_id.get(event.get("job_id"), {})
+        deferred_until = parse_job_timestamp(pending_job.get("not_before"))
+        if deferred_until is not None:
+            event_at = parse_job_timestamp(event.get("created_at"))
+            if deferred_until > now or event_at is None or event_at < deferred_until:
+                continue
         job_org = pending_job.get("org_id") or detail.get("org_id") or event.get("org_id") or "default"
         source = detail.get("from_instance")
         if event.get("event") == REROUTED and source:
@@ -140,9 +137,8 @@ def describe_fleet(
     stalled = []
     if stall and stall > 0:
         cutoff = now - timedelta(seconds=stall)
-        stalled = [job for job in pending
-                   if not job.get("archived")
-                   and (ts := _parse_ts(job.get("created_at"))) is not None and ts <= cutoff]
+        stalled = [(job, ts) for job in pending_by_id.values()
+                   if (ts := eligible_since(job)) is not None and ts <= cutoff]
 
     out = []
     for raw in rows:
@@ -175,7 +171,8 @@ def describe_fleet(
         elif row["effective_status"] != "online":
             state = OFFLINE
         else:
-            waiting = [job for job in stalled if (job.get('org_id') or 'default') == org and _addressed_to(job, row)]
+            waiting = [ts for job, ts in stalled
+                       if (job.get('org_id') or 'default') == org and _addressed_to(job, row)]
             moved = rerouted_from.get((org, instance), 0)
             escalated = (org, instance) in escalated_for
             if str(row.get("role") or "").lower() in _NON_WORKER_ROLES:
@@ -185,7 +182,7 @@ def describe_fleet(
                 routing_available = not (moved or escalated)
                 parts = []
                 if waiting:
-                    oldest = max(int((now - _parse_ts(j["created_at"])).total_seconds() // 60) for j in waiting)
+                    oldest = int((now - min(waiting)).total_seconds() // 60)
                     parts.append(f"{len(waiting)} job(s) addressed to it untaken for up to {oldest} min")
                 if moved:
                     parts.append(f"{moved} job(s) rerouted away in the last hour")

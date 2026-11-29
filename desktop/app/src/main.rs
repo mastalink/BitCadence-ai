@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![forbid(unsafe_code)]
 
+mod shell;
+
 use std::{
     io::{self, Write},
     time::{Duration, Instant},
@@ -95,10 +97,36 @@ fn report_first_paint(
 
 fn main() {
     let started = Instant::now();
-    let self_test = std::env::args_os().skip(1).any(|arg| arg == "--self-test");
-    let result = tauri::Builder::default()
+    let args: Vec<String> = std::env::args_os()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    let self_test = args.len() == 2 && args[1] == "--self-test";
+    let launch_route = shell::link_from_args(&args);
+    let mut builder = tauri::Builder::default();
+    if !self_test {
+        // First plugin: a second launch (including a deep link) hands over to the running window and exits.
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            match shell::link_from_args(&args) {
+                Some(route) => shell::open(app, route),
+                None => shell::show_main(app),
+            }
+        }));
+    }
+    let result = builder
         .manage(self_test.then_some(SelfTest { started }))
+        .manage(shell::Navigation::default())
+        .manage(shell::CloseToTray::default())
+        .on_window_event(shell::on_window_event)
         .setup(move |app| {
+            if let Some(route) = launch_route {
+                app.state::<shell::Navigation>().push(route);
+            }
+            if !self_test {
+                // The window works without a tray, so a tray failure is reported and not fatal.
+                if let Err(error) = shell::install_tray(app.handle()) {
+                    eprintln!("Tray icon unavailable: {error}");
+                }
+            }
             let runtime = app
                 .path()
                 .home_dir()
@@ -123,7 +151,13 @@ fn main() {
             report_first_paint,
             runtime_status,
             gateway_job_sample,
-            gateway_next_event
+            gateway_next_event,
+            shell::next_navigation,
+            shell::notify,
+            shell::integration_status,
+            shell::set_link_handler,
+            shell::set_native_notifications,
+            shell::set_close_to_tray
         ])
         .run(tauri::generate_context!());
     if let Err(error) = result {

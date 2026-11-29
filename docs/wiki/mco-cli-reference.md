@@ -102,6 +102,7 @@ This reference covers every registered command and group recursively, every posi
   - [mco schedule add](#cli-mco-schedule-add) — Add a schedule by asking what, how often and what time.
   - [mco schedule disable](#cli-mco-schedule-disable) — Disable a schedule or loop, leaving its definition and history intact.
   - [mco schedule enable](#cli-mco-schedule-enable) — Enable a schedule or loop (without hand-editing YAML).
+  - [mco schedule import](#cli-mco-schedule-import) — Preview or apply a schedule import with optional role remapping.
   - [mco schedule init](#cli-mco-schedule-init) — Write a starter ~/.mco/schedules.yaml.
   - [mco schedule list](#cli-mco-schedule-list) — Show every schedule and loop with its next fire time.
   - [mco schedule off](#cli-mco-schedule-off) — Turn a schedule off.
@@ -1575,7 +1576,7 @@ Implementation: [src/mco/runtime/cli.py:55](../../src/mco/runtime/cli.py#L55). G
 | Argument / option | Type and requirement | Default | Meaning / constraints |
 |---|---|---|---|
 | <a id="cli-mco-runtime-run-param-gateway"></a>`--gateway`, `--no-gateway` | BOOLEAN; flag; optional | enabled | Run the gateway as a child of the runtime. |
-| <a id="cli-mco-runtime-run-param-scheduler"></a>`--scheduler`, `--no-scheduler` | BOOLEAN; flag; optional | enabled | Run the scheduler as a child of the runtime. |
+| <a id="cli-mco-runtime-run-param-scheduler"></a>`--scheduler`, `--no-scheduler` | BOOLEAN; flag; optional | enabled | Run the legacy scheduler child when the board scheduler plugin is absent. |
 | <a id="cli-mco-runtime-run-param-gateway-port"></a>`--gateway-port` | INTEGER; optional | `18789` | Loopback port for the supervised gateway. |
 | <a id="cli-mco-runtime-run-param-control-port"></a>`--control-port` | INTEGER; optional | `0` | Loopback port for the control API (0: this user's default). |
 | <a id="cli-mco-runtime-run-param-help"></a>`--help` | BOOLEAN; flag; optional | not set | Show this message and exit. |
@@ -1704,6 +1705,26 @@ Implementation: [src/mco/cli.py:992](../../src/mco/cli.py#L992). Global/group op
 |---|---|---|---|
 | <a id="cli-mco-schedule-enable-param-name"></a>`NAME` (positional) | TEXT; required | required | Schedule or loop name. |
 | <a id="cli-mco-schedule-enable-param-help"></a>`--help` | BOOLEAN; flag; optional | not set | Show this message and exit. |
+
+<a id="cli-mco-schedule-import"></a>
+## `mco schedule import`
+
+Preview or apply a schedule import with optional role remapping.
+
+Usage example: `bitcadence schedule import schedules.yaml --role-map old-reviewer=reviewer`
+
+**Expected result:** Lists the entries that would be added. With `--apply`, writes the validated additions to the local schedules file.
+
+**If it fails / before changing state:** Resolve conflicting names before applying. Review pinned launcher instances before remapping their roles.
+
+Implementation: [src/mco/cli.py:895](../../src/mco/cli.py#L895). Global/group options: [mco](#cli-mco), [mco schedule](#cli-mco-schedule).
+
+| Argument / option | Type and requirement | Default | Meaning / constraints |
+|---|---|---|---|
+| <a id="cli-mco-schedule-import-param-source"></a>`SOURCE` (positional) | PATH; required | required | Existing BitCadence schedule YAML to import. |
+| <a id="cli-mco-schedule-import-param-role-map"></a>`--role-map` | TEXT; optional; repeatable | not set | Map one `OLD=NEW` pair per option. |
+| <a id="cli-mco-schedule-import-param-apply"></a>`--apply` | BOOLEAN; flag; optional | `false` | Write the validated import to the schedules file. |
+| <a id="cli-mco-schedule-import-param-help"></a>`--help` | BOOLEAN; flag; optional | not set | Show this message and exit. |
 
 <a id="cli-mco-schedule-init"></a>
 ## `mco schedule init`
@@ -2067,11 +2088,11 @@ Drop a job into an agent's dropbox from the terminal.
 
 Usage example: `bitcadence send codex --title "Review documentation" --message "Read and report findings only" --approve`
 
-**Expected result:** Creates a job for a role or exact instance and prints its ID/status. --approve holds it at the approval gate.
+**Expected result:** Creates a job for a role or exact instance and prints its ID/status. `--approve` holds it at the approval gate. `--not-before` sets the earliest lease time.
 
-**If it fails / before changing state:** Without --approve, work may be immediately claimable. Empty --message reuses the title. Higher numeric priority runs first; a successful submission is not proof of completion.
+**If it fails / before changing state:** Work may be immediately claimable when neither an approval gate nor a future lease time applies. Empty --message reuses the title. Higher numeric priority runs first; a successful submission is not proof of completion.
 
-Implementation: [src/mco/cli.py:2487](../../src/mco/cli.py#L2487). Global/group options: [mco](#cli-mco).
+Implementation: [src/mco/cli.py:2895](../../src/mco/cli.py#L2895). Global/group options: [mco](#cli-mco).
 
 | Argument / option | Type and requirement | Default | Meaning / constraints |
 |---|---|---|---|
@@ -2083,6 +2104,7 @@ Implementation: [src/mco/cli.py:2487](../../src/mco/cli.py#L2487). Global/group 
 | <a id="cli-mco-send-param-retries"></a>`--retries` | INTEGER; optional | `0` | Retry budget on failure. |
 | <a id="cli-mco-send-param-escalate"></a>`--escalate` | TEXT; optional | `""` (empty) | Role to escalate to after retries are exhausted. |
 | <a id="cli-mco-send-param-priority"></a>`--priority` | INTEGER; optional | `0` | Higher runs first (default 0). Workers take the first job in their inbox, so this is what jumps the queue. |
+| <a id="cli-mco-send-param-not-before"></a>`--not-before` | TEXT; optional | not set | Earliest lease time in ISO 8601 with a UTC offset, such as `2026-12-01T09:00:00-05:00`. |
 | <a id="cli-mco-send-param-help"></a>`--help` | BOOLEAN; flag; optional | not set | Show this message and exit. |
 
 <a id="cli-mco-serve"></a>

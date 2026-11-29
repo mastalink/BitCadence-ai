@@ -1,8 +1,26 @@
 window.__TAURI_ISOLATION_HOOK__ = (message) => {
   const { cmd, payload } = message;
   const isRecord = payload != null && typeof payload === "object" && !Array.isArray(payload);
-  if (["runtime_status", "gateway_job_sample", "gateway_next_event"].includes(cmd)) {
+  const only = (key) => isRecord && Object.keys(payload).length === 1 && Object.hasOwn(payload, key);
+  const noArguments = [
+    "runtime_status",
+    "gateway_job_sample",
+    "gateway_next_event",
+    "next_navigation",
+    "integration_status",
+  ];
+  const switches = ["set_link_handler", "set_native_notifications", "set_close_to_tray"];
+  const notices = ["runtime_connected", "runtime_disconnected", "stop_active", "maintenance", "test"];
+  if (noArguments.includes(cmd)) {
     if (payload == null || (isRecord && Object.keys(payload).length === 0)) {
+      return message;
+    }
+  } else if (switches.includes(cmd)) {
+    if (only("enabled") && typeof payload.enabled === "boolean") {
+      return message;
+    }
+  } else if (cmd === "notify") {
+    if (only("kind") && notices.includes(payload.kind)) {
       return message;
     }
   } else if (

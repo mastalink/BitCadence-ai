@@ -2,21 +2,43 @@
 
 import logging
 from typing import Any, Callable, Coroutine, Dict, Optional
+from uuid import UUID
 from starlette.concurrency import run_in_threadpool
 from mco.orchestrator.contracts import JobStatus
 from mco.orchestrator.audit import record_event
-from mco.orchestrator.leases import acquire_lease, fenced_update, LeaseError
+from mco.orchestrator.leases import acquire_lease, fenced_update, LeaseError, normalize_not_before
+from mco.orchestrator.store_context import is_postgres
+from mco.orchestrator.utils import job_org
 
 logger = logging.getLogger("mco.orchestrator.handlers")
 
 
-def _initial_status(db_client: Any, depends_on: list, requires_approval: bool) -> str:
-    """Resolve a new job's starting status from its deps and approval gate."""
+def _initial_status(db_client: Any, depends_on: list, requires_approval: bool, org_id: str = "default") -> str:
+    """Validate the complete dependency set, then resolve the initial status."""
+    if not isinstance(depends_on, list) or any(not isinstance(dep, str) or not dep for dep in depends_on):
+        raise ValueError("depends_on must be a list of job IDs")
     if depends_on:
-        dep_res = db_client.table("agent_jobs").select("status").in_("id", depends_on).execute()
-        for dep in (dep_res.data or []):
-            if dep.get("status") != JobStatus.COMPLETED.value:
-                return JobStatus.WAITING.value
+        lookup = dict.fromkeys(depends_on)
+        if is_postgres(db_client):
+            for dependency in lookup:
+                try:
+                    if str(UUID(dependency)) != dependency:
+                        raise ValueError
+                except ValueError:
+                    raise ValueError(f"Unknown dependency: {dependency}") from None
+        known = {}
+        # Bound the size of each PostgREST query and avoid the backend row limit.
+        ids = list(lookup)
+        for offset in range(0, len(ids), 100):
+            rows = db_client.table("agent_jobs").select("id,status,org_id").in_(
+                "id", ids[offset:offset + 100],
+            ).execute().data or []
+            known.update((str(row["id"]), row["status"]) for row in rows if job_org(row) == org_id)
+        for dependency in ids:
+            if dependency not in known:
+                raise ValueError(f"Unknown dependency: {dependency}")
+        if any(status != JobStatus.COMPLETED.value for status in known.values()):
+            return JobStatus.WAITING.value
     if requires_approval:
         return JobStatus.NEEDS_APPROVAL.value
     return JobStatus.PENDING.value
@@ -30,13 +52,17 @@ async def handle_job_create(
     send_error: Callable[[str, str], Coroutine[Any, Any, None]],
     send_ack: Callable[[Dict[str, Any]], Coroutine[Any, Any, None]],
     broadcast_event: Callable[[str, Dict[str, Any]], Coroutine[Any, Any, None]],
+    *,
+    org_id: str = "default",
 ) -> None:
     """Handle creation of a new job on the Job Board."""
     title = payload.get("title")
     description = payload.get("description")
     target_agent_role = payload.get("target_agent_role")
     target_agent_id = payload.get("target_agent_id")
-    depends_on = payload.get("depends_on") or []
+    depends_on = payload.get("depends_on", [])
+    if depends_on is None:
+        depends_on = []
     input_payload = payload.get("input_payload") or {}
     requires_approval = bool(payload.get("requires_approval"))
     max_retries = int(payload.get("max_retries") or 0)
@@ -47,11 +73,13 @@ async def handle_job_create(
         return
 
     try:
+        not_before = normalize_not_before(payload.get("not_before"))
         status = await run_in_threadpool(
-            _initial_status, db_client, depends_on, requires_approval
+            _initial_status, db_client, depends_on, requires_approval, org_id
         )
 
         data = {
+            "org_id": org_id,
             "title": title,
             "description": description,
             "source_agent_id": source_agent_id,
@@ -62,6 +90,8 @@ async def handle_job_create(
             "depends_on": depends_on,
             "input_payload": input_payload,
         }
+        if not_before is not None:
+            data["not_before"] = not_before
         # Governance columns are only sent when used, so databases that have not
         # run the Phase A migration keep working for plain jobs.
         if requires_approval:
@@ -102,6 +132,8 @@ async def handle_job_create(
             event_type = "job_created"
         await broadcast_event(event_type, new_job)
 
+    except ValueError as e:
+        await send_error(str(e), correlation_id)
     except Exception as e:
         logger.exception(f"[{correlation_id}] JOB_CREATE handler error: {e}")
         await send_error(f"JOB_CREATE failed: {str(e)}", correlation_id)

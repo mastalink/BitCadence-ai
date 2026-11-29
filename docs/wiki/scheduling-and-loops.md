@@ -23,7 +23,14 @@ Generate the default schedules file in your user home:
 mco schedule init
 ```
 
-This creates `~/.mco/schedules.yaml`.
+This creates `~/.mco/schedules.yaml`. To bring an existing BitCadence schedule file into this installation, preview the import, then apply it after checking the entries and role mappings.
+
+```powershell
+mco schedule import existing-schedules.yaml --role-map old-reviewer=reviewer
+mco schedule import existing-schedules.yaml --role-map old-reviewer=reviewer --apply
+```
+
+See [schedule import](mco-cli-reference.md#cli-mco-schedule-import) for the options.
 
 ### 2. Configure Launchers and Loops
 Open `~/.mco/schedules.yaml` in your text editor:
@@ -75,7 +82,7 @@ Run the scheduler in the foreground:
 ```powershell
 mco schedule run
 ```
-Or install it as a persistent OS service:
+For a persistent runtime, the board scheduler plugin owns scheduling when installed. Without that plugin, the runtime can supervise the legacy scheduler child. To run the scheduler as a standalone OS service:
 ```powershell
 mco service install-scheduler
 ```
@@ -96,6 +103,8 @@ mco schedule enable audit-cron
 # Reset iteration history for a completed loop
 mco schedule reset health-pulse
 ```
+
+Re-enabling a paused cron schedule from the CLI or console resumes at the next occurrence after the enable time. The run history is preserved.
 
 ---
 

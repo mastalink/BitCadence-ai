@@ -10,8 +10,8 @@
       {
         "label": "main",
         "title": "BitCadence Desktop",
-        "width": 800,
-        "height": 520,
+        "width": 1040,
+        "height": 700,
         "minWidth": 360,
         "minHeight": 300
       }
@@ -19,7 +19,7 @@
     "security": {
       "capabilities": ["desktop-main"],
       "pattern": { "use": "isolation", "options": { "dir": "isolation" } },
-      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'"
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'"
     }
   },
   "bundle": {
