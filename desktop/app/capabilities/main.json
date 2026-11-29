@@ -1,6 +1,11 @@
 {
   "identifier": "desktop-main",
-  "description": "Allows the main webview to report a completed paint.",
+  "description": "Allows the main webview to report paint and read typed status.",
   "webviews": ["main"],
-  "permissions": ["allow-report-first-paint"]
+  "permissions": [
+    "allow-report-first-paint",
+    "allow-runtime-status",
+    "allow-gateway-job-sample",
+    "allow-gateway-next-event"
+  ]
 }

@@ -3,3 +3,17 @@ name = "bcd-gateway"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+
+[dependencies]
+futures-util = { version = "=0.3.34", features = ["sink"] }
+reqwest = { version = "=0.13.5", default-features = false, features = ["json", "native-tls"] }
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.150"
+tokio = { version = "=1.54.1", features = ["net", "time"] }
+tokio-tungstenite = { version = "=0.29.0", features = ["native-tls"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_Security_Credentials"] }
+
+[dev-dependencies]
+tokio = { version = "=1.54.1", features = ["macros", "rt"] }

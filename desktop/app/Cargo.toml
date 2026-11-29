@@ -8,6 +8,9 @@ publish.workspace = true
 tauri-build = { version = "=2.7.6", features = ["isolation"] }
 
 [dependencies]
+bcd-gateway = { path = "../crates/bcd-gateway" }
+bcd-runtime-client = { path = "../crates/bcd-runtime-client" }
+tokio = { version = "=1.54.1", features = ["sync"] }
 serde_json = "=1.0.150"
 tauri = { version = "=2.12.7", default-features = false, features = ["wry", "compression", "isolation"] }
 

@@ -808,6 +808,10 @@ app.add_typer(fleet_app, name="fleet")
 
 from mco.runtime.cli import runtime_app  # noqa: E402 - registered beside fleet
 app.add_typer(runtime_app, name="runtime")
+
+from mco.desktop.enrollment import app as desktop_app  # noqa: E402
+
+app.add_typer(desktop_app, name="desktop")
 from mco.runtime.plugins.cli import plugin_app  # noqa: E402 - registered beside runtime
 app.add_typer(plugin_app, name="plugin")
 
