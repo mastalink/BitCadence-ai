@@ -1,7 +1,9 @@
 // Native IPC transport. The native bridge holds the credential and chooses the host and path;
 // this side only names one of its typed reads. The desktop identity is read-only, so there is no `decide`.
+// Plugin requests go to the local runtime through the bridge, which confirms owner operations natively.
 import { invoke } from "@tauri-apps/api/core";
 import { GatewayFailure, type FailureKind, type Transport, type Watcher } from "../core/transport";
+import type { ActionResult, Outcome, Overview, PluginClient } from "../core/plugins";
 import type { Approvals, Job, JobEvent } from "../core/types";
 
 const RETRY_MS = 4_000;
@@ -51,7 +53,19 @@ function watch(watcher: Watcher) {
   };
 }
 
+// Failures stay the bridge's fixed error names (`PluginError`).
+const plugins: PluginClient = {
+  list: () => invoke<Overview>("plugin_list"),
+  pause: (plugin) => invoke<void>("plugin_pause", { plugin }),
+  approve: (plugin, trust) => invoke<Outcome>("plugin_approve", { plugin, trust }),
+  enable: (plugin, trust) => invoke<Outcome>("plugin_enable", { plugin, trust }),
+  run: (plugin, action, trust, parameters) =>
+    invoke<Outcome>("plugin_run_action", { plugin, action, trust, parameters }),
+  result: (run) => invoke<ActionResult>("plugin_action_result", { run }),
+};
+
 export const desktopTransport: Transport = {
+  plugins,
   kind: "desktop",
   // The gateway routes events per identity, so a read-only identity may hear little: keep reading often.
   liveMs: 10_000,

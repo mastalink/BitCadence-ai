@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 
+mod confirm;
+mod plugins;
 mod shell;
 
 use std::{
@@ -148,11 +150,13 @@ fn main() {
                     eprintln!("Tray icon unavailable: {error}");
                 }
             }
-            let runtime = app
+            let mco_home = app
                 .path()
                 .home_dir()
-                .map_err(|_| RuntimeError::Offline)
-                .and_then(|home| RuntimeClient::new(home.join(".mco")));
+                .map(|home| home.join(".mco"))
+                .map_err(|_| RuntimeError::Offline);
+            app.manage(plugins::Plugins::new(mco_home.clone()));
+            let runtime = mco_home.and_then(RuntimeClient::new);
             app.manage(NativeClients {
                 gateway: Gateway::new(),
                 events: Mutex::new(Events::default()),
@@ -176,6 +180,12 @@ fn main() {
             gateway_events,
             gateway_job_events,
             gateway_next_event,
+            plugins::plugin_list,
+            plugins::plugin_pause,
+            plugins::plugin_approve,
+            plugins::plugin_enable,
+            plugins::plugin_run_action,
+            plugins::plugin_action_result,
             shell::next_navigation,
             shell::notify,
             shell::integration_status,

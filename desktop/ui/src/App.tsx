@@ -7,6 +7,7 @@ import { Notifications, type Notice } from "./components/Notifications";
 import { Settings } from "./components/Settings";
 import { COPY, LINKS, PAGE_TITLES } from "./copy";
 import { createBoard } from "./core/board";
+import { createPluginStore } from "./core/plugins";
 import type { Transport } from "./core/transport";
 import { DISCONNECTED, healthOf, needsPerson, noticeFor, type Connection, type Health } from "./health";
 import * as native from "./native";
@@ -17,6 +18,7 @@ import { Approvals } from "./screens/Approvals";
 import { JobDetail } from "./screens/JobDetail";
 import { Jobs } from "./screens/Jobs";
 import { Now } from "./screens/Now";
+import { Plugins } from "./screens/Plugins";
 import { Problem, useBoard } from "./screens/shared";
 import type { WebSession } from "./transport/web";
 
@@ -118,8 +120,19 @@ export function App({ transport, session }: { transport: Transport; session?: We
     return board.stop;
   }, [board, web]);
 
+  const plugins = useMemo(() => createPluginStore(transport.plugins), [transport]);
+  useEffect(() => {
+    if (!native.desktop()) return;
+    plugins.start();
+    return plugins.stop;
+  }, [plugins]);
+  // The web build has no local runtime, so it has no Plugins screen.
+  const pages = PAGES.filter((page) => page !== "plugins" || transport.plugins);
+
   const [prefs, changePrefs] = usePrefs();
-  const route = useRoute();
+  const requested = useRoute();
+  const route: Route =
+    requested.page === "plugins" && !transport.plugins ? { page: "now", jobId: null } : requested;
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [notices, setNotices] = useState<Notice[]>([]);
@@ -178,7 +191,10 @@ export function App({ transport, session }: { transport: Transport; session?: We
     if (action.type === "go") go({ page: action.page, jobId: null });
     else if (action.type === "prefs") changePrefs(action.change);
     else if (action.type === "job") go({ page: "jobs", jobId: action.id });
-    else if (action.type === "refresh") void board.refresh();
+    else if (action.type === "refresh") {
+      void board.refresh();
+      void plugins.refresh();
+    }
     else openPanel();
   };
   const screen = { board, transport, tone: prefs.tone };
@@ -218,7 +234,7 @@ export function App({ transport, session }: { transport: Transport; session?: We
         </button>}
       </header>
       <nav className="nav" aria-label="Main">
-        {PAGES.map((page) => (
+        {pages.map((page) => (
           <a key={page} href={toHash({ page, jobId: null })} aria-current={route.page === page ? "page" : undefined}>
             {PAGE_TITLES[page]}
           </a>
@@ -245,6 +261,8 @@ export function App({ transport, session }: { transport: Transport; session?: We
             onChange={changePrefs}
             connection={session && <WebConnection session={session} onChange={board.restart} />}
           />
+        ) : route.page === "plugins" ? (
+          <Plugins store={plugins} />
         ) : (
           <>
             <p className="note link-state" data-link={data.link} role="status">{LINKS[prefs.tone][data.link]}</p>
@@ -256,7 +274,7 @@ export function App({ transport, session }: { transport: Transport; session?: We
                 what={data.loaded ? "The board could not be refreshed" : "The board could not be read"}
               />
             )}
-            {route.page === "now" && <Now {...screen} />}
+            {route.page === "now" && <Now {...screen} plugins={plugins} />}
             {route.page === "jobs" &&
               (route.jobId ? (
                 <>
@@ -274,7 +292,7 @@ export function App({ transport, session }: { transport: Transport; session?: We
       {panelOpen && <Notifications notices={notices} onClear={() => setNotices([])} onClose={closePanel} />}
       {paletteOpen && (
         <CommandPalette
-          commands={commandsFor(prefs, !web)}
+          commands={commandsFor(prefs, !web, pages)}
           searchable={jobCommands(data.jobs)}
           onRun={run}
           onClose={() => setPaletteOpen(false)}

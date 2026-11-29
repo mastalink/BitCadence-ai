@@ -5,6 +5,13 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com); ver
 ## [Unreleased]
 
 ### Added
+- Desktop Plugins screen: trust review with approved and current file hashes,
+  approve, pause and enable, and declarative `bitcadence.view/1` views with
+  JSON Pointer bindings. Approving, enabling and plugin actions are confirmed
+  in a Windows dialog and signed natively. Now lists what plugins need from you
+  beside the board.
+- Runtime `/v1/plugins/<plugin>/approve`, `pause` and `enable`; view fields
+  accept JSON Pointers.
 - Now, Jobs, Approvals and Activity screens: one UI for the desktop (native,
   read-only) and for the browser, served by the gateway at `/app`. Both keep
   reading by polling when the push channel is down. `/console` is unchanged.

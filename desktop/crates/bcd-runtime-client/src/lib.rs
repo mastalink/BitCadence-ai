@@ -14,6 +14,14 @@ use reqwest::{redirect::Policy, Client, RequestBuilder};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use sha2::Sha256;
 
+mod owner;
+mod plugins;
+pub use owner::{check_parameters, OwnerKey, OwnerSetup, SignedGrant};
+pub use plugins::{
+    is_fingerprint, is_name, ActionResult, ActionSpec, FileDiff, Identity, Parameter,
+    ParameterType, Plugin, PluginList, PluginState, Review, TrustOperation,
+};
+
 #[cfg(windows)]
 mod token_windows;
 

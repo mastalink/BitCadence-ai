@@ -10,6 +10,7 @@ export const PAGE_TITLES: Record<Page, string> = {
   jobs: "Jobs",
   approvals: "Approvals",
   activity: "Activity",
+  plugins: "Plugins",
   settings: "Settings",
 };
 
@@ -63,6 +64,7 @@ export const COPY: Record<Tone, Copy> = {
       jobs: "All the work your helpers are doing.",
       approvals: "Things that wait for your OK.",
       activity: "What happened, in order.",
+      plugins: "Add-ons on this computer, and what they may run.",
       settings: "How this app looks and behaves.",
     },
     status: {
@@ -84,6 +86,7 @@ export const COPY: Record<Tone, Copy> = {
       jobs: "Gateway job board.",
       approvals: "Approval gates awaiting a human decision.",
       activity: "Gateway events and audit history.",
+      plugins: "Runtime plugins: trust review, pause, views and actions.",
       settings: "Appearance, wording and per-user OS integration.",
     },
     status: {

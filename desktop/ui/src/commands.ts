@@ -28,8 +28,8 @@ export const jobCommands = (jobs: { id: string; title: string }[]): Command[] =>
   }));
 
 /** `notifications` is false where nothing raises them (the web build). */
-export function commandsFor(prefs: Prefs, notifications = true): Command[] {
-  const go: Command[] = PAGES.map((page) => ({
+export function commandsFor(prefs: Prefs, notifications = true, pages: readonly Page[] = PAGES): Command[] {
+  const go: Command[] = pages.map((page) => ({
     id: `go-${page}`,
     label: `Go to ${PAGE_TITLES[page]}`,
     keywords: "open screen page",

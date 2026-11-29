@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import tempfile
 
 try:
     import tomllib
@@ -174,6 +175,67 @@ def trust_changes(candidate: Candidate, entry: dict | None) -> dict[str, dict]:
             label = f"{key}:{Path(pin['path']).name}"
             changes[label] = {"approved": old.get(key), "current": current.get(key)}
     return changes
+
+
+def lock_entry(candidate: Candidate) -> dict:
+    files = {key: {"path": pin.path, "sha256": pin.sha256} for key, pin in candidate.files.items()}
+    return {"manifest_sha256": candidate.digest, "files": files}
+
+
+def lock_document(entries: dict[str, dict]) -> str:
+    quote = lambda value: json.dumps(value, ensure_ascii=False)
+    lines = ["version = 1"]
+    for plugin, entry in sorted(entries.items()):
+        key = quote(plugin)
+        lines += ["", f"[plugins.{key}]", f"manifest_sha256 = {quote(entry['manifest_sha256'])}", "",
+                  f"[plugins.{key}.files]"]
+        for name, pin in sorted(entry["files"].items()):
+            lines.append(f"{quote(name)} = {{ path = {quote(pin['path'])}, sha256 = {quote(pin['sha256'])} }}")
+    return "\n".join(lines) + "\n"
+
+
+def write_lock_entry(path: Path, candidate: Candidate) -> None:
+    """Pin one reviewed candidate and keep every other entry. An unreadable lock is never overwritten."""
+    entries = read_lock(path)
+    entries[candidate.manifest.id] = lock_entry(candidate)
+    data = lock_document(entries).encode("utf-8")
+    if tomllib.loads(data.decode("utf-8")) != {"version": 1, "plugins": entries}:
+        raise TrustError("the plugin lock cannot be rewritten without changing other entries")
+    handle, temporary = tempfile.mkstemp(prefix=".plugins.lock.", dir=path.parent)
+    try:
+        with os.fdopen(handle, "wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
+
+
+def review_document(candidate: Candidate, entry: dict | None) -> dict:
+    """Everything an owner compares before approving: commands and approved versus current hashes."""
+    old = entry["files"] if entry else {}
+    current = lock_entry(candidate)["files"]
+    files = []
+    for key in sorted(old.keys() | current.keys()):
+        before, after = old.get(key), current.get(key)
+        change = "added" if before is None else "removed" if after is None else "changed" if before != after else "same"
+        files.append({
+            "key": key, "change": change,
+            "path": (after or before)["path"],
+            "sha256": after["sha256"] if after else None,
+            "approved_path": before["path"] if before else None,
+            "approved_sha256": before["sha256"] if before else None,
+        })
+    return {
+        "trust": candidate.fingerprint,
+        "manifest_sha256": candidate.digest,
+        "approved_manifest_sha256": entry["manifest_sha256"] if entry else None,
+        "identity": candidate.manifest.identity.model_dump(),
+        "commands": {key: list(argv) for key, argv in sorted(candidate.argv.items())},
+        "files": files,
+    }
 
 
 def trust_text(candidate: Candidate) -> str:
