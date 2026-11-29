@@ -518,6 +518,9 @@
     async schedulesList() {
       return api("/api/schedules");
     },
+    async scheduleCalendar(start) {
+      return api("/api/schedules/calendar?start=" + encodeURIComponent(start));
+    },
     async schedulePreview(body) {
       return api("/api/schedules/preview", { method: "POST", body: JSON.stringify(body) });
     },

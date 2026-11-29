@@ -135,6 +135,13 @@ class GatewayClient:
             kwargs["transport"] = self._transport
         return httpx.Client(**kwargs)
 
+    def identity(self) -> dict:
+        """Return the authenticated gateway principal."""
+        with self._client() as client:
+            response = client.get("/api/auth/me")
+            response.raise_for_status()
+            return response.json()
+
     def inbox(self) -> List[dict]:
         """Jobs addressed to this agent (role/instance) that are pending."""
         with self._client() as c:
@@ -416,11 +423,12 @@ class GatewayClient:
              depends_on: Optional[List[str]] = None, requires_approval: bool = False,
              max_retries: int = 0, escalate_to_role: Optional[str] = None,
              extra_payload: Optional[dict] = None, priority: int = 0, *,
-             job_id: Optional[str] = None) -> dict:
+             job_id: Optional[str] = None, not_before: Optional[str] = None) -> dict:
         """Drop a task/message into another agent's dropbox.
 
         `extra_payload` is merged into input_payload (e.g. a workflow thread stamp).
-        If set, `job_id` provides the UUID for an idempotent create."""
+        If set, `job_id` provides the UUID for an idempotent create.
+        `not_before` is a timezone-aware ISO 8601 lease admission time."""
         input_payload: dict[str, Any] = {"prompt": instructions}
         if extra_payload:
             input_payload.update(extra_payload)
@@ -442,6 +450,8 @@ class GatewayClient:
             payload["priority"] = priority
         if job_id is not None:
             payload["id"] = job_id
+        if not_before is not None:
+            payload["not_before"] = not_before
         with self._client() as c:
             r = c.post("/api/jobs", json=payload)
             r.raise_for_status()

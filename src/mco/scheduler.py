@@ -241,20 +241,42 @@ def parse_cron(expression: str, where: str = "cron") -> CronExpr:
 def next_cron_time(expr: CronExpr, after: datetime, tz: Optional[str] = None) -> datetime:
     """First moment strictly after `after` that matches `expr`.
 
-    Searching minute-by-minute is the boring, provably-correct approach; we skip
-    whole days when the date fields can't match, which keeps even a
-    "3am on Feb 29" expression well under a millisecond.
+    A nonexistent time moves forward by the size of the DST gap. An
+    ambiguous time occurs once, at its first instant. Compare instants in UTC
+    because Python compares equal-zone datetimes by their wall clock.
     """
-    moment = _to_zone(after, tz).replace(second=0, microsecond=0) + timedelta(minutes=1)
-    limit = moment + timedelta(minutes=_MAX_SEARCH_MINUTES)
-    while moment < limit:
-        if not _date_could_match(expr, moment):
-            # Jump to midnight of the next day rather than crawling 1440 minutes.
-            moment = (moment + timedelta(days=1)).replace(hour=0, minute=0)
-            continue
-        if expr.matches(moment):
-            return moment
-        moment += timedelta(minutes=1)
+    local = _to_zone(after, tz)
+    after_utc = local.astimezone(timezone.utc)
+    day = local.replace(hour=0, minute=0, second=0, microsecond=0, fold=0)
+    # A forward transition crossing midnight can shift yesterday's last
+    # wall-clock slots into today.
+    yesterday = day - timedelta(days=1)
+    if yesterday.utcoffset() < (day + timedelta(days=1)).utcoffset():
+        day = yesterday
+    end = day + timedelta(minutes=_MAX_SEARCH_MINUTES)
+    hours, minutes = sorted(expr.hours), sorted(expr.minutes)
+    best = None
+    while day < end:
+        tomorrow = day + timedelta(days=1)
+        if _date_could_match(expr, day):
+            transition = day.utcoffset() != tomorrow.utcoffset()
+            same_day = day.date() == local.date()
+            for hour in hours:
+                if same_day and not transition and hour < local.hour:
+                    continue
+                for minute in minutes:
+                    candidate = day.replace(hour=hour, minute=minute)
+                    instant = candidate.astimezone(timezone.utc)
+                    if instant <= after_utc:
+                        continue
+                    if not transition and best is None:
+                        return candidate
+                    # A shifted slot can land after a later wall-clock slot.
+                    if best is None or instant < best:
+                        best = instant
+        if best is not None and best.astimezone(local.tzinfo).date() <= day.date():
+            return best.astimezone(local.tzinfo)
+        day = tomorrow
     raise CronExpressionError(
         f"cron '{expr.raw}' has no matching time within a year - is the date valid?"
     )
@@ -388,6 +410,7 @@ class Schedule:
     # Governance override: force an approval gate on everything this fires,
     # even when the launcher itself doesn't require one.
     requires_approval: Optional[bool] = None
+    enabled_at: Optional[datetime] = None
 
     @property
     def is_loop(self) -> bool:
@@ -421,6 +444,7 @@ class ScheduleState:
     last_run_at: Optional[datetime] = None
     last_job_ids: list[str] = field(default_factory=list)
     exhausted_reason: Optional[str] = None
+    first_seen_at: Optional[datetime] = None
 
     def to_dict(self) -> dict:
         return {
@@ -429,17 +453,20 @@ class ScheduleState:
             "last_run_at": self.last_run_at.isoformat() if self.last_run_at else None,
             "last_job_ids": list(self.last_job_ids),
             "exhausted_reason": self.exhausted_reason,
+            "first_seen_at": self.first_seen_at.isoformat() if self.first_seen_at else None,
         }
 
     @classmethod
     def from_dict(cls, raw: dict) -> "ScheduleState":
         last = raw.get("last_run_at")
+        first = raw.get("first_seen_at")
         return cls(
             name=str(raw.get("name") or ""),
             iterations=int(raw.get("iterations") or 0),
             last_run_at=parse_timestamp(last, "last_run_at") if last else None,
             last_job_ids=list(raw.get("last_job_ids") or []),
             exhausted_reason=raw.get("exhausted_reason"),
+            first_seen_at=parse_timestamp(first, "first_seen_at") if first else None,
         )
 
 
@@ -466,7 +493,7 @@ _LAUNCHER_FIELDS = {
 # Exactly one of these decides what a launcher *is*.
 _LAUNCHER_TARGETS = ("role", "workflow", "app", "url")
 _SCHEDULE_FIELDS = {
-    "launcher", "cron", "every", "timezone", "enabled", "overlap",
+    "launcher", "cron", "every", "timezone", "enabled", "enabled_at", "overlap",
     "max_iterations", "until", "until_empty", "requires_approval",
 }
 
@@ -669,6 +696,7 @@ def _parse_schedule(name: str, raw: Any, kind: str) -> Schedule:
         every=parse_duration(raw["every"], f"{label}.every") if has_every else None,
         timezone=_opt_str(raw.get("timezone")),
         enabled=bool(raw.get("enabled", True)),
+        enabled_at=parse_timestamp(raw["enabled_at"], f"{label}.enabled_at") if raw.get("enabled_at") else None,
         overlap=overlap,
         kind=kind,
         max_iterations=max_iterations,
@@ -705,8 +733,10 @@ def next_run_at(
         return None
 
     if schedule.cron:
-        anchor = (state.last_run_at if state and state.last_run_at else now)
-        candidate = next_cron_time(schedule.cron, max(anchor, now - timedelta(minutes=1)), schedule.timezone)
+        anchor = (state.last_run_at or state.first_seen_at) if state else None
+        if schedule.enabled_at is not None:
+            anchor = max(anchor or schedule.enabled_at, schedule.enabled_at)
+        candidate = next_cron_time(schedule.cron, anchor or now - timedelta(minutes=1), schedule.timezone)
     else:
         interval = timedelta(seconds=schedule.every or 0)
         # No history: an interval schedule fires immediately on first tick, which

@@ -209,3 +209,16 @@ def test_reset_clock_and_missing_creator_fail_closed(policy):
     assert decision(policy, job(90), [event(1, "retried")])["action"] == "hold"
     assert decision(policy, job(90), [event(30), event(1, "retried")])["action"] == "hold"
     assert decision(policy, job(90, source_agent_id=""))["action"] == "hold"
+
+
+def test_reaper_skips_deferred_work_and_restarts_pending_age(policy):
+    eligible = NOW + timedelta(hours=1)
+    row = job(40, not_before=eligible.isoformat())
+    old_reroute = event(25)
+    assert reaper.plan_snapshot([row], [old_reroute], agents(), policy, now=NOW)["jobs"] == []
+    assert reaper.retrospective([row], [old_reroute], agents(), policy, now=NOW)["proposals"] == []
+
+    at = eligible + timedelta(hours=5)
+    fleet = [{**agents()[0], "last_seen_at": at.isoformat()}]
+    decision = reaper.plan_snapshot([row], [old_reroute], fleet, policy, now=at)["jobs"][0]
+    assert decision["reason"] == "pending less than 6h"

@@ -314,3 +314,46 @@ def test_runtime_loopback_controls_plugin_execution(tmp_path, monkeypatch):
             assert request("GET", f"/v1/plugins/actions/{run}").json()["outcome"] == "ok"
     finally:
         runtime.shutdown()
+
+
+@pytest.mark.parametrize("approved", [False, True])
+def test_board_scheduler_uses_only_the_installed_plugin(tmp_path, monkeypatch, approved):
+    from mco.runtime.supervision import ServiceProcess
+
+    monkeypatch.setenv("MCO_STOP_FILE", str(tmp_path / "STOP"))
+    home = tmp_path / "home"
+    folder = home / "plugins" / "board-scheduler"
+    shutil.copytree(ROOT / "plugins" / "board-scheduler", folder)
+    manifest = folder / "bitcadence-plugin.toml"
+    executable = json.dumps(Path(sys.executable).as_posix())
+    manifest.write_text(manifest.read_text(encoding="utf-8").replace('"python"', executable), encoding="utf-8")
+    if approved:
+        approve(home, manifest)
+    runtime = make_runtime(home, services=[ServiceProcess("scheduler", ("legacy-scheduler",))])
+    runtime.start()
+    try:
+        runtime.step()
+        assert "runtime:scheduler" not in runtime.supervisor.workers
+        identities = [env["AGENT_INSTANCE_ID"] for _, env, _ in runtime.adapter.spawns]
+        assert identities == (["board-scheduler"] if approved else [])
+        if approved:
+            paused = home / "plugin-pauses" / "plugins" / "board-scheduler"
+            paused.parent.mkdir(parents=True)
+            paused.touch()
+            runtime.step()
+            assert runtime.adapter.alive() == []
+    finally:
+        runtime.shutdown()
+
+
+def test_board_scheduler_refuses_credential_for_a_different_identity(monkeypatch):
+    from mco.config import get_config
+    from mco.orchestrator.client import GatewayClient
+    from mco.runtime.scheduler_child import _plugin_client
+
+    monkeypatch.setenv("AGENT_INSTANCE_ID", "board-scheduler")
+    monkeypatch.setenv("AGENT_ROLE", "scheduler")
+    monkeypatch.setattr(get_config(), "_cached_config", {"MCO_SCHEDULER_AGENT_TOKEN": "example-test-token"})
+    monkeypatch.setattr(GatewayClient, "identity", lambda _: {"instance_id": "example-operator", "role": "owner"})
+    with pytest.raises(RuntimeError, match="does not match"):
+        _plugin_client(None)

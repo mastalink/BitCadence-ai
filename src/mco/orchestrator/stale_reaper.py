@@ -13,6 +13,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from mco.orchestrator.utils import eligible_since
+
 REROUTES = {"delivery_rerouted", "stale_reaper_rerouted"}
 TAKEN = {"leased", "started", "in_progress", "completed", "failed"}
 SCOPE = "jobs:cancel-stale"
@@ -86,19 +88,19 @@ def _decision(job, events, agents, policy, now):
     history = [e for e in events if e.get("job_id") == job.get("id")]
     if any(e.get("event") in TAKEN for e in history):
         reason = "audit history shows job was taken"
-    created = stamp(job.get("created_at"))
-    if reason or created is None or created > now:
-        return {**out, "reason": reason or "invalid or future creation clock"}
+    eligible = eligible_since(job, parse=stamp)
+    if reason or eligible is None or eligible > now:
+        return {**out, "reason": reason or "invalid or future eligibility clock"}
     if any(stamp(e.get("created_at")) is None for e in history):
         return {**out, "reason": "incomplete audit clock"}
     resets = [stamp(e["created_at"]) for e in history
               if e.get("event") in {"retried", "approved", "dependencies_resolved", "lease_expired", "reassigned"}]
-    pending_since = max([created, *resets])
+    pending_since = max([eligible, *resets])
     reroutes = [stamp(e["created_at"]) for e in history if e.get("event") in REROUTES
                 and stamp(e["created_at"]) >= pending_since]
     if reroutes:
         last = max(reroutes)
-        if last < created or last > now:
+        if last > now:
             return {**out, "reason": "inconsistent reroute clock"}
         if now - last >= timedelta(hours=24):
             return {**out, "action": "cancel_stale", "reason": "untaken 24h after recorded reroute",
@@ -128,7 +130,8 @@ def plan_snapshot(jobs: list, events: list, agents: list, policy: Policy, *, now
     now = now or datetime.now(timezone.utc)
     stopped = policy.stop_file.exists()
     by_job = _event_index(events)
-    decisions = [_decision(j, by_job.get(j.get("id"), []), agents, policy, now) for j in jobs]
+    decisions = [_decision(j, by_job.get(j.get("id"), []), agents, policy, now) for j in jobs
+                 if (deferred_until := stamp(j.get("not_before"))) is None or deferred_until <= now]
     if stopped:
         decisions = [{**d, "action": "hold", "reason": "global STOP exists"} for d in decisions]
     return {"dry_run": True, "as_of": now.isoformat(), "stopped": stopped,
@@ -287,12 +290,12 @@ def retrospective(jobs, events, agents, policy, *, now=None, days=14) -> dict:
         history = by_job.get(job.get("id"), [])
         if any(e.get("event") in TAKEN for e in history):
             continue
-        created = stamp(job.get("created_at"))
-        if created is None or any(stamp(e.get("created_at")) is None for e in history):
+        eligible = eligible_since(job, parse=stamp)
+        if eligible is None or eligible > now or any(stamp(e.get("created_at")) is None for e in history):
             continue
         resets = [stamp(e["created_at"]) for e in history
                   if e.get("event") in {"retried", "approved", "dependencies_resolved", "lease_expired", "reassigned"}]
-        pending_since = max([created, *resets])
+        pending_since = max([eligible, *resets])
         reroutes = [stamp(e["created_at"]) for e in history if e.get("event") in REROUTES
                     and pending_since <= stamp(e["created_at"]) <= now]
         at = pending_since + timedelta(hours=6)

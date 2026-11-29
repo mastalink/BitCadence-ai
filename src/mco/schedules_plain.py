@@ -13,11 +13,16 @@ from __future__ import annotations
 import os
 import re
 import time as _time
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
+from heapq import merge
+from itertools import islice
 from pathlib import Path
 from typing import List, Optional
 
+from filelock import FileLock
+
 from mco import friendly, scheduler
+from mco.runtime.paths import atomic_write
 
 FREQUENCIES = ("day", "weekday", "days", "hour")
 FREQUENCY_LABELS = {"day": "Every day", "weekday": "Every weekday", "days": "Certain days", "hour": "Every hour"}
@@ -272,6 +277,78 @@ def list_schedules(now: Optional[datetime] = None) -> dict:
     return out
 
 
+def _calendar_times(schedule, state, start, stop, now):
+    remaining = schedule.max_iterations
+    if remaining is not None and state:
+        remaining -= state.iterations
+    if not schedule.enabled or scheduler.exhaustion_reason(schedule, state, start):
+        return
+    if schedule.cron:
+        # Forecast bounded loops from the current board state. Unbounded
+        # schedules can seek straight to the requested window.
+        anchor = start - timedelta(microseconds=1)
+        if remaining is not None:
+            anchor = min(anchor, now)
+        if state and state.last_run_at:
+            anchor = max(anchor, state.last_run_at)
+        if schedule.enabled_at is not None:
+            anchor = max(anchor, schedule.enabled_at)
+        occurrence = scheduler.next_cron_time(schedule.cron, anchor, schedule.timezone)
+    else:
+        occurrence = scheduler.next_run_at(schedule, state, now)
+        interval = max(timedelta(microseconds=1), timedelta(seconds=schedule.every))
+        if occurrence is not None and occurrence < start:
+            skipped, remainder = divmod(start - occurrence, interval)
+            skipped += bool(remainder)
+            occurrence += skipped * interval
+            if remaining is not None:
+                remaining -= skipped
+
+    while occurrence is not None and (remaining is None or remaining > 0):
+        instant = occurrence.astimezone(timezone.utc)
+        if instant >= stop or (schedule.until and instant > schedule.until):
+            break
+        if instant >= start:
+            yield instant, occurrence
+        if remaining is not None:
+            remaining -= 1
+        if schedule.cron:
+            occurrence = scheduler.next_cron_time(schedule.cron, instant, schedule.timezone)
+        else:
+            occurrence = instant + interval
+
+
+def schedule_calendar(start: date, days: int, *, now: Optional[datetime] = None) -> dict:
+    """Project board schedule occurrences in a UTC date window, without writes."""
+    from mco import launcher
+
+    result = {"start": start.isoformat(), "days": days, "occurrences": [], "truncated": False}
+    try:
+        launchers, schedules = scheduler.load_config(_path())
+    except scheduler.ScheduleConfigMissing:
+        return result
+    now = now or datetime.now(timezone.utc)
+    first = datetime.combine(start, time.min, tzinfo=timezone.utc)
+    stop = first + timedelta(days=days)
+    states = launcher.load_state()
+
+    def events(name, schedule):
+        title = _label(launchers[schedule.launcher], schedule.launcher)
+        for instant, occurrence in _calendar_times(schedule, states.get(name), first, stop, now):
+            yield instant, name, title, scheduler._to_zone(occurrence, schedule.timezone).isoformat(), schedule.timezone or "UTC"
+
+    limit = 250
+    upcoming = merge(*(events(name, schedule) for name, schedule in schedules.items()))
+    rows = list(islice(upcoming, limit + 1))
+    result["truncated"] = len(rows) > limit
+    result["occurrences"] = [
+        {"id": name, "name": title, "at": at, "timezone": zone,
+         "utc_date": instant.date().isoformat()}
+        for instant, name, title, at, zone in rows[:limit]
+    ]
+    return result
+
+
 # ── writing the file ────────────────────────────────────────────────────────
 def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "schedule"
@@ -280,6 +357,13 @@ def _slug(text: str) -> str:
 def add_schedule(launcher: str, cron: str, *, timezone_name: Optional[str] = None) -> dict:
     """Append one schedule for ``launcher``. Existing text is never rewritten."""
     path = _path()
+    if not path.is_file():
+        return _add_schedule(path, launcher, cron, timezone_name)
+    with FileLock(str(path) + ".lock", timeout=5):
+        return _add_schedule(path, launcher, cron, timezone_name)
+
+
+def _add_schedule(path: Path, launcher: str, cron: str, timezone_name: Optional[str]) -> dict:
     try:
         launchers, schedules = scheduler.load_config(path)
     except scheduler.ScheduleConfigMissing:
@@ -313,21 +397,33 @@ def add_schedule(launcher: str, cron: str, *, timezone_name: Optional[str] = Non
     else:
         new = text.rstrip("\n") + "\n\nschedules:\n" + entry
     scheduler.parse_config(__import__("yaml").safe_load(new) or {})  # never save a file we could not read back
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(new, encoding="utf-8")
-    os.replace(tmp, path)
+    atomic_write(path, new.encode("utf-8"))
     return {"id": name, "words": describe_cron(cron), **preview}
 
 
 def set_enabled(name: str, on: bool) -> None:
-    """Turn one schedule on or off. Only the ``enabled:`` line changes; comments survive."""
+    """Toggle a schedule, recording when a paused cron resumes."""
     path = _path()
+    if not path.is_file():
+        _set_enabled(path, name, on)
+        return
+    with FileLock(str(path) + ".lock", timeout=5):
+        _set_enabled(path, name, on)
+
+
+def _set_enabled(path: Path, name: str, on: bool) -> None:
     try:
         _, schedules = scheduler.load_config(path)
     except (scheduler.ScheduleConfigMissing, scheduler.ScheduleConfigError) as exc:
         raise ScheduleWordsError("I can't read your schedules right now.") from exc
     if name not in schedules:
         raise ScheduleWordsError(f"I couldn't find a schedule called {name!r}.")
+    _edit_enabled(path, schedules[name], on)
+
+
+def _edit_enabled(path: Path, schedule: scheduler.Schedule, on: bool) -> None:
+    """Update one validated schedule while the caller holds the file lock."""
+    name = schedule.name
     lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
     section, entry_indent, entry_line = None, 0, None
     for index, line in enumerate(lines):
@@ -336,30 +432,38 @@ def set_enabled(name: str, on: bool) -> None:
             continue
         indent = len(line) - len(line.lstrip())
         if indent == 0:
-            section = stripped.rstrip(":") if stripped.endswith(":") else None
+            header = stripped.partition("#")[0].rstrip()
+            section = header.rstrip(":") if header.endswith(":") else None
             continue
         if section in ("schedules", "loops") and stripped.endswith(":") and stripped.rstrip(":") == name:
             entry_indent, entry_line = indent, index
             break
     if entry_line is None:
         raise ScheduleWordsError("Your schedules file is laid out in a way I won't change on my own. Edit it by hand.")
-    value = "true" if on else "false"
-    field_indent, cursor = entry_indent + 2, entry_line + 1
-    while cursor < len(lines):
+    values = {"enabled": "true" if on else "false"}
+    if on and not schedule.enabled and schedule.cron:
+        values["enabled_at"] = datetime.now(timezone.utc).isoformat()
+
+    field_indent = None
+    for cursor in range(entry_line + 1, len(lines)):
         line = lines[cursor]
-        if line.strip() and (len(line) - len(line.lstrip())) <= entry_indent:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip())
+        if indent <= entry_indent:
             break
-        if line.strip().startswith("enabled:"):
-            lines[cursor] = f"{' ' * (len(line) - len(line.lstrip()))}enabled: {value}\n"
-            break
-        if line.strip():
-            field_indent = len(line) - len(line.lstrip())
-        cursor += 1
-    if cursor >= len(lines) or not lines[cursor].strip().startswith("enabled:"):
-        lines.insert(entry_line + 1, f"{' ' * field_indent}enabled: {value}\n")
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text("".join(lines), encoding="utf-8")
-    os.replace(tmp, path)
+        field_indent = indent if field_indent is None else field_indent
+        key = stripped.partition(":")[0]
+        if indent == field_indent and key in values:
+            _, marker, comment = line.rstrip("\n").partition("#")
+            suffix = f" {marker}{comment}" if marker else ""
+            lines[cursor] = f"{' ' * indent}{key}: {values.pop(key)}{suffix}\n"
+    indent = field_indent if field_indent is not None else entry_indent + 2
+    lines[entry_line + 1:entry_line + 1] = [
+        f"{' ' * indent}{key}: {value}\n" for key, value in values.items()
+    ]
+    atomic_write(path, "".join(lines).encode("utf-8"))
 
 
 def ensure_file() -> bool:

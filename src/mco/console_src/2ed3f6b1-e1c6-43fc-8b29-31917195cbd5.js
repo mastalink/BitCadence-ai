@@ -504,6 +504,78 @@ function ConnectPage() {
 // ----- Schedules page (design/redesign-v1/07-schedules.html) -----
 // "Every weekday at 2:00 AM" pickers. The file behind it (~/.mco/schedules.yaml) is written by
 // the gateway, the same code as `bitcadence schedule add`; no YAML or cron is ever shown.
+function ScheduleCalendar({ store, revision }) {
+  const [start, setStart] = useStateO(() => new Date().toISOString().slice(0, 10));
+  const [view, setView] = useStateO(null);
+  const [error, setError] = useStateO("");
+
+  function day(offset) {
+    const date = new Date(start + "T00:00:00Z");
+    date.setUTCDate(date.getUTCDate() + offset);
+    return date.toISOString().slice(0, 10);
+  }
+
+  useEffectO(() => {
+    let active = true;
+    setError("");
+    setView(null);
+    store.scheduleCalendar(start)
+      .then((value) => { if (active) setView(value); })
+      .catch((e) => { if (active) setError(helperMessage(e)); });
+    return () => { active = false; };
+  }, [store, start, revision]);
+
+  const dayLabel = new Intl.DateTimeFormat(undefined, {
+    weekday: "short", month: "short", day: "numeric", timeZone: "UTC",
+  });
+  return (
+    <section className="hp-card" style={{ marginBottom: 14 }} aria-labelledby="schedule-calendar">
+      <h2 id="schedule-calendar" style={{ marginTop: 0 }}>Calendar</h2>
+      <div className="hp-row">
+        <button onClick={() => setStart(day(-7))}>Previous week</button>
+        <label htmlFor="schedule-week">Week starting (UTC)</label>
+        <input id="schedule-week" type="date" value={start}
+          onChange={(event) => { if (event.target.value) setStart(event.target.value); }} />
+        <button onClick={() => setStart(day(7))}>Next week</button>
+      </div>
+      {error ? <p className="hp-error" role="alert">{error}</p> : null}
+      {!view && !error ? <p role="status">Loading calendar…</p> : null}
+      {view && view.start === start ? (
+        <div className="hp-grid" style={{ marginTop: 14 }}>
+          {Array.from({ length: view.days }, (_, offset) => {
+            const date = day(offset);
+            const items = view.occurrences.filter((item) => item.utc_date === date);
+            return (
+              <section className="hp-card" key={date}>
+                <h3 style={{ marginTop: 0 }}>{dayLabel.format(new Date(date + "T00:00:00Z"))}</h3>
+                {items.length ? (
+                  <ul style={{ paddingLeft: 18, marginBottom: 0 }}>
+                    {items.map((item) => (
+                      <li key={item.id + "/" + item.at}>
+                        <b>{item.name}</b><br />
+                        <time dateTime={item.at}>{new Date(item.at).toLocaleTimeString(undefined, {
+                          hour: "numeric", minute: "2-digit", timeZone: "UTC", timeZoneName: "short",
+                        })}</time>
+                        {item.timezone === "UTC" ? null : <div className="hp-hint">
+                          {new Date(item.at).toLocaleString(undefined, {
+                            month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+                            timeZone: item.timezone, timeZoneName: "short",
+                          })}
+                        </div>}
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="hp-hint">No scheduled runs</p>}
+              </section>
+            );
+          })}
+        </div>
+      ) : null}
+      {view && view.truncated ? <p role="status">Showing the first 250 occurrences.</p> : null}
+    </section>
+  );
+}
+
 function SchedulesPage() {
   const store = window.BitCadenceStore;
   const live = (store.mode ? store.mode() : "demo") === "live";
@@ -569,6 +641,7 @@ function SchedulesPage() {
       {!live ? <div className="hp-card">Connect to your BitCadence in Settings first, then your schedules show up here.</div> : null}
       {error ? <div className="hp-error" role="alert" style={{ marginBottom: 14 }}>{error}</div> : null}
       <div role="status" aria-live="polite">{note ? <div className="hp-card">{note}</div> : null}</div>
+      {live ? <ScheduleCalendar store={store} revision={data} /> : null}
       {live && data && !list.length ? <div className="hp-card">Nothing is scheduled yet.</div> : null}
       <div className="hp-grid" style={{ marginBottom: 14 }}>
         {list.map((item) => (

@@ -4,9 +4,13 @@ Same code as `bitcadence schedule` (mco.schedules_plain). Handlers are plain
 `def`, so FastAPI runs them in its threadpool: reading and writing the schedules
 file never blocks the event loop, and no job board query is made at all.
 """
-from fastapi import APIRouter, Depends, HTTPException
+from datetime import date, datetime, timedelta, timezone
 
-from mco import schedules_plain as sp
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from mco import schedules_plain as sp, scheduler
 from mco.orchestrator.auth import require_scopes
 
 schedules_router = APIRouter(prefix="/api/schedules")
@@ -31,6 +35,23 @@ def list_schedules(caller: dict = Depends(require_scopes("jobs:read"))):
     data["frequencies"] = [{"id": f, "label": sp.FREQUENCY_LABELS[f]} for f in sp.FREQUENCIES]
     data["days"] = [{"id": i, "label": n} for i, n in enumerate(sp.DAY_NAMES)]
     return data
+
+
+@schedules_router.get("/calendar")
+def calendar(
+    start: Optional[date] = None,
+    days: int = Query(7, ge=1, le=31),
+    caller: dict = Depends(require_scopes("jobs:read")),
+):
+    """Upcoming or nominal occurrences grouped by UTC date."""
+    now = datetime.now(timezone.utc)
+    start = start or now.date()
+    if abs((start - now.date()).days) > 366:
+        raise HTTPException(status_code=400, detail="Calendar start must be within one year of today")
+    try:
+        return sp.schedule_calendar(start, days, now=now)
+    except (scheduler.ScheduleConfigError, OSError) as exc:
+        raise HTTPException(status_code=400, detail="Could not read schedule configuration") from exc
 
 
 @schedules_router.post("/preview")

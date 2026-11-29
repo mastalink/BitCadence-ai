@@ -139,3 +139,19 @@ def test_broken_store_still_returns_heartbeat_presence():
     rows = presence.describe_fleet(Broken(), [_agent("claude-mac", "claude", seen_seconds_ago=5)],
                                    threshold=THRESHOLD, connected=set(), stall_seconds=STALL)
     assert rows[0]["state"] == "standby"
+
+
+def test_deferred_job_does_not_count_as_untaken(db):
+    now = _now()
+    _job(db, "deferred", target="codex-primary", age=3600)
+    eligible = now + timedelta(hours=1)
+    db.table("agent_jobs").update({"not_before": eligible.isoformat()}).eq("id", "deferred").execute()
+    agents = [_agent("codex-primary", "codex")]
+
+    def describe(at):
+        return presence.describe_fleet(db, agents, threshold=THRESHOLD,
+                                       connected={"codex-primary"}, stall_seconds=STALL, now=at)[0]
+
+    assert describe(now)["state_reason"] is None
+    assert describe(eligible)["state_reason"] is None
+    assert "untaken for up to 10 min" in describe(eligible + timedelta(seconds=STALL))["state_reason"]

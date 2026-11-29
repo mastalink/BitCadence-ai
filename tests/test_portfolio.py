@@ -316,6 +316,19 @@ def test_gpu_adapter_combines_lock_comfy_board_queue_and_nvidia():
     assert result["idle"] is True
 
 
+def test_gpu_queue_age_starts_when_work_becomes_eligible():
+    job = {"id": "gpu-job", "title": "Render images", "status": "pending",
+           "created_at": "2026-11-01T00:00:00Z", "updated_at": "2026-11-02T00:00:00Z",
+           "not_before": "2026-11-04T00:00:00Z"}
+    config = {"stage_terms": ["render"]}
+    assert read_gpu_state(config, [job], now=NOW)["queued"] == 0
+
+    at = datetime(2026, 11, 4, 1, tzinfo=timezone.utc)
+    queue = read_gpu_state(config, [job], now=at)
+    assert queue["queued"] == 1
+    assert queue["queued_since"] == "2026-11-04T00:00:00+00:00"
+
+
 def test_gpu_adapter_timeout_is_reported_without_raising():
     result = read_gpu_state(
         {"lock_command": ["slow"], "stage_terms": []},
@@ -498,6 +511,10 @@ def test_flow_flags_ignore_recent_or_malformed_timestamps():
         jobs=[
             {"id": "recent", "status": "pending", "created_at": "2026-11-03T19:30:00Z"},
             {"id": "bad", "status": "pending", "created_at": "bad"},
+            {"id": "deferred", "status": "pending", "created_at": "2026-10-01T00:00:00Z",
+             "not_before": "2026-11-04T00:00:00Z"},
+            {"id": "just-eligible", "status": "pending", "created_at": "2026-10-01T00:00:00Z",
+             "not_before": "2026-11-03T19:30:00Z"},
         ],
         workers={"workers": [], "counts": {}},
         gpu={"idle": True, "queued": 1, "queued_since": "bad"},

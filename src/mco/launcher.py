@@ -28,7 +28,7 @@ import logging
 import os
 import tempfile
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -318,6 +318,14 @@ def tick(
     states = load_state(state_path)
     report: list[dict] = []
     dirty = False
+    if not dry_run:
+        for schedule in schedules.values():
+            if not schedule.enabled or not schedule.cron:
+                continue
+            state = states.setdefault(schedule.name, ScheduleState(name=schedule.name))
+            if state.last_run_at is None and state.first_seen_at is None:
+                state.first_seen_at = now - timedelta(minutes=1)
+                dirty = True
 
     for schedule in due_schedules(schedules.values(), states, now):
         # Re-checked before every fire. A held schedule keeps its state, so it
