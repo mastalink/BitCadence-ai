@@ -5,16 +5,23 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com); ver
 ## [Unreleased]
 
 ### Added
+- Desktop Machine tab: supervised processes compared with board presence,
+  confirmed runtime stop and maintenance controls, a redacted log tail, node
+  inventory and a read-only Scheduled Tasks list. Existing desktops re-enroll
+  to add the `agents:read` scope.
+- Desktop Plugins screen: trust review with approved and current file hashes,
+  approve, pause and enable, and declarative `bitcadence.view/1` views with
+  JSON Pointer bindings. Approving, enabling and plugin actions are confirmed
+  in a Windows dialog and signed natively. Now lists what plugins need from you
+  beside the board.
+- Runtime `/v1/plugins/<plugin>/approve`, `pause` and `enable`; view fields
+  accept JSON Pointers.
 - Now, Jobs, Approvals and Activity screens: one UI for the desktop (native,
   read-only) and for the browser, served by the gateway at `/app`. Both keep
   reading by polling when the push channel is down. `/console` is unchanged.
 - Desktop design system and shell: brand tokens and fonts, light and dark,
   plain and expert wording, Ctrl+K command palette, notifications, tray, and
   `bitcadence://` deep links. Windows integrations are opt-in and per user.
-- Desktop Machine tab: supervised processes compared with board presence,
-  confirmed runtime stop and maintenance controls, a redacted log tail, node
-  inventory and a read-only Scheduled Tasks list. Existing desktops re-enroll
-  to add the `agents:read` scope.
 - External watchdog operational monitoring: a plugin status or health probe
   that fails three times in a row alerts, plugin "needs you" items notify
   through the configured transport, and an optional daily digest summarizes

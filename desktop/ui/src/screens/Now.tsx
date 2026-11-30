@@ -1,26 +1,49 @@
 import { homeGroups, homeLine, words } from "../core/jobs";
+import { pluginError, pluginNeeds, type PluginStore } from "../core/plugins";
+import { toHash } from "../route";
+import { usePluginBoard } from "./Plugins";
 import { JobCard, useBoard, type ScreenProps } from "./shared";
 
 const SHOWN = 20;
 
-export function Now({ board, tone }: ScreenProps) {
+export function Now({ board, tone, plugins }: ScreenProps & { plugins: PluginStore }) {
   const { jobs, approvals, loaded } = useBoard(board);
-  if (!loaded) return null;
+  const local = usePluginBoard(plugins);
+  const needs = pluginNeeds(local.plugins);
+  // Plugins come from the local runtime, so they are shown even while the gateway board is unreadable.
+  if (!loaded && needs.length === 0) return null;
   // The approval queue is complete; the recent job list may not reach every pending decision.
   const known = new Set(jobs.map((job) => job.id));
   const all = [...jobs, ...approvals.jobs.filter((job) => !known.has(job.id))];
   const { attention, running } = homeGroups(all);
+  const incomplete = !loaded || approvals.failure || local.failure;
 
   return (
     <>
       <section aria-labelledby="needs-title">
-        <h2 id="needs-title">What needs you <span className="count">{attention.length}</span></h2>
+        <h2 id="needs-title">What needs you <span className="count">{attention.length + needs.length}</span></h2>
         {/* Never report "nothing" from an incomplete read. */}
         {approvals.failure && (
           <p role="alert">The approval queue could not be read, so this list may be incomplete.</p>
         )}
+        {local.failure && (
+          <p role="alert">Plugins could not be checked, so this list may be incomplete. {pluginError(local.failure)}</p>
+        )}
+        {needs.length > 0 && (
+          <ul className="list" aria-label="Plugins that need you">
+            {needs.slice(0, SHOWN).map(({ plugin, text }) => (
+              <li key={`${plugin} ${text}`} className="item" data-attention="">
+                <a href={toHash({ page: "plugins", jobId: null })}>
+                  <strong>{text}</strong>
+                  <span className="meta">Plugin {plugin}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        {needs.length > SHOWN && <p className="note">{needs.length - SHOWN} more are on the Plugins screen.</p>}
         {attention.length === 0 ? (
-          !approvals.failure && <p className="note">Nothing needs your attention.</p>
+          !incomplete && needs.length === 0 && <p className="note">Nothing needs your attention.</p>
         ) : (
           <ul className="list">
             {attention.slice(0, SHOWN).map((job) => (

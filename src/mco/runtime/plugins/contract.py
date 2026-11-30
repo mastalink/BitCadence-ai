@@ -13,6 +13,10 @@ Text = Annotated[str, StringConstraints(max_length=1024)]
 Argument = Annotated[str, StringConstraints(max_length=4096, pattern=r"^[^\x00\r\n]*$")]
 Seconds = Annotated[int, Field(ge=1, le=31_536_000)]
 Scalar = Union[str, int, float, bool]
+# A view binds data by metric name or by an RFC 6901 JSON Pointer into the plugin status document.
+Binding = Annotated[str, StringConstraints(
+    max_length=256, pattern=r"^([a-z][a-z0-9-]{0,63}|(/([^~/\x00]|~0|~1)*)+)$",
+)]
 
 
 class Contract(BaseModel):
@@ -83,7 +87,7 @@ class Action(Task):
 class Component(Contract):
     type: Literal["heading", "text", "badge", "metric", "table", "action"]
     label: Text
-    field: Optional[Name] = None
+    field: Optional[Binding] = None
     action: Optional[Name] = None
 
 

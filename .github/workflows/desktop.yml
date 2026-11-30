@@ -59,6 +59,8 @@ jobs:
           if-no-files-found: ignore
       - name: Rust checks
         run: cargo fmt --all --check && cargo clippy --locked --workspace --all-targets -- -D warnings && cargo test --locked --workspace
+      - name: example-hello round trip against a real runtime
+        run: cargo test --locked -p bcd-runtime-client --test round_trip -- --ignored
       - name: Tauri release build
         working-directory: desktop/app
         run: ../ui/node_modules/.bin/tauri.cmd build --no-bundle --ci -- --locked

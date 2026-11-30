@@ -32,7 +32,31 @@ When the push channel is down, both read every 4 s and say so on screen. The job
 Both Windows registrations are per user (`HKCU`) and are removed by turning the option off:
 `Software\Classes\bitcadence` and `Software\Classes\AppUserModelId\org.bitcadence.desktop`. Turn them off before removing the app.
 
-The main webview holds no core or plugin permissions. Commands use fixed argument shapes checked by the isolation hook and native types.
+The main webview holds no core or plugin permissions. Every command is argument-free or takes closed, typed values (booleans, fixed notice kinds, canonical identifiers and plain action parameters), checked by the isolation hook and again natively.
+
+## Plugins and Needs you
+
+**Plugins** (desktop only) lists the local runtime's plugins. A plugin awaiting review shows its declared identity, commands, and each file's approved and current sha256, with **Approve**. Trusted plugins can be paused and enabled, and show their `bitcadence.view/1` views. **Now** adds plugin items (reviews, status `needs_you` messages, failing checks) to the board's items under **What needs you**.
+
+Views are data: a closed set of components bound by metric name or JSON Pointer (`ui/src/core/view.ts`). There are no expressions, markup or plugin code in the webview. A view the renderer does not accept becomes an inline error card and the rest of the screen keeps working.
+
+**Owner confirmation.** Approving, enabling and running an action open a Windows confirmation dialog drawn from a fresh native read of the runtime, then sign a 30-second single-use grant with an Ed25519 key kept in the Windows generic credential `BitCadence Desktop Plugin Owner` (created on first use). The key and grants never reach the webview. The Plugins screen shows the `plugin-owner.toml` lines to install; the runtime reads that file at start. Pausing needs no confirmation. Actions marked `dangerous` are refused here because this app does not perform platform user verification. Software running as the same user can read that credential and edit the runtime's files, so these controls guard the webview and the API, not a compromised user account.
+
+The runtime bridge (`crates/bcd-runtime-client`) accepts only:
+
+| Method | Path |
+| --- | --- |
+| GET | `/v1/runtime` |
+| GET | `/v1/workers` |
+| GET | `/v1/logs?tail=40` |
+| POST | `/v1/runtime/stop` |
+| POST | `/v1/runtime/maintenance` |
+| GET | `/v1/plugins` |
+| GET | `/v1/plugins/actions/<run>` |
+| POST | `/v1/plugins/<plugin>/pause` |
+| POST | `/v1/plugins/<plugin>/approve` |
+| POST | `/v1/plugins/<plugin>/enable` |
+| POST | `/v1/plugins/<plugin>/actions/<action>` |
 
 ## Gateway enrollment
 
@@ -90,6 +114,8 @@ Push-Location ui
 pnpm build:web && pnpm lint:orange && pnpm test:a11y
 Pop-Location
 cargo fmt --all --check && cargo clippy --locked --workspace --all-targets -- -D warnings && cargo test --locked --workspace
+# example-hello against a real temporary runtime (needs Python with this package's dependencies)
+cargo test --locked -p bcd-runtime-client --test round_trip -- --ignored
 Push-Location app
 ../ui/node_modules/.bin/tauri.cmd build --no-bundle --ci -- --locked
 Pop-Location

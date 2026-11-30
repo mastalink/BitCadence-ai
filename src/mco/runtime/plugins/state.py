@@ -104,6 +104,11 @@ class PluginState:
         for run, in self.db.execute("SELECT run FROM actions WHERE outcome = 'admitted'").fetchall():
             self.finish(run, "interrupted", now)
 
+    def record(self, plugin: str, operation: str, identity: str, now: float) -> None:
+        """Audit an operation that needs no grant, such as pausing."""
+        with self.transaction():
+            self.audit({"time": now, "plugin": plugin, "action": operation, "owner": identity, "outcome": "ok"})
+
     def action_result(self, run: str) -> dict | None:
         row = self.db.execute("SELECT plugin, action, outcome FROM actions WHERE run = ?", (run,)).fetchone()
         return dict(zip(("plugin", "action", "outcome"), row)) if row else None
