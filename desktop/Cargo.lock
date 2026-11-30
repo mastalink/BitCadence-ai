@@ -267,6 +267,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
+name = "bcd-cockpit"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml 1.2.3+spec-1.1.0",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "bcd-gateway"
 version = "0.1.0"
 dependencies = [
@@ -327,6 +339,7 @@ checksum = "72503af1e72be411d74ca45cd6b309878fcb35354e252fc2a3a8bda3a97082a0"
 name = "bitcadence-desktop"
 version = "0.1.0"
 dependencies = [
+ "bcd-cockpit",
  "bcd-gateway",
  "bcd-runtime-client",
  "serde",

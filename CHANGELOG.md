@@ -5,6 +5,8 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com); ver
 ## [Unreleased]
 
 ### Added
+- Desktop Cockpit tab, shown only when herdr is found: the herdr terminal in a
+  windowless pseudo console, pane list and read, and confirmed one-off jobs.
 - Now, Jobs, Approvals and Activity screens: one UI for the desktop (native,
   read-only) and for the browser, served by the gateway at `/app`. Both keep
   reading by polling when the push channel is down. `/console` is unchanged.

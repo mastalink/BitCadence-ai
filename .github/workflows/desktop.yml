@@ -64,3 +64,8 @@ jobs:
         run: ../ui/node_modules/.bin/tauri.cmd build --no-bundle --ci -- --locked
       - name: Offline self-test and console window watch
         run: python tests/smoke_windows.py target/release/bitcadence-desktop.exe
+      - name: Cockpit terminal console window watch and leave test
+        run: >-
+          cargo build --release --locked -p bcd-cockpit --example fake-herdr;
+          if ($LASTEXITCODE) { exit $LASTEXITCODE };
+          python tests/smoke_cockpit.py target/release/bitcadence-desktop.exe target/release/examples/fake-herdr.exe

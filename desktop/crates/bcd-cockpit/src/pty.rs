@@ -1,0 +1,346 @@
+//! One process attached to a Windows pseudo console (ConPTY).
+//!
+//! `CreatePseudoConsole` runs the console host headless, and the child is attached to it, so neither the
+//! child nor its console descendants get a window. The system API is called directly: no `conpty.dll` is
+//! looked up. The child inherits no handles.
+#![allow(unsafe_code)]
+
+use std::{
+    ffi::{c_void, OsStr},
+    fs::File,
+    io::{self, Read, Write},
+    mem,
+    os::windows::{
+        ffi::OsStrExt,
+        io::{AsRawHandle, FromRawHandle, OwnedHandle},
+    },
+    path::Path,
+    ptr,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TrySendError},
+        Arc, Mutex, PoisonError,
+    },
+    thread,
+    time::Duration,
+};
+
+use windows_sys::Win32::{
+    Foundation::{HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0},
+    System::{
+        Console::{ClosePseudoConsole, CreatePseudoConsole, ResizePseudoConsole, COORD, HPCON},
+        Pipes::CreatePipe,
+        Threading::{
+            CreateProcessW, DeleteProcThreadAttributeList, InitializeProcThreadAttributeList,
+            TerminateProcess, UpdateProcThreadAttribute, WaitForSingleObject,
+            EXTENDED_STARTUPINFO_PRESENT, PROCESS_INFORMATION, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE,
+            STARTF_USESTDHANDLES, STARTUPINFOEXW,
+        },
+    },
+};
+
+use crate::CockpitError;
+
+const CHUNK: usize = 16 * 1024;
+const QUEUED_CHUNKS: usize = 64;
+const MAX_READ: usize = 256 * 1024;
+const READ_WAIT: Duration = Duration::from_millis(250);
+/// Together under the two seconds allowed for leaving the view.
+const CLOSE_GRACE_MS: u32 = 1200;
+const KILL_WAIT_MS: u32 = 500;
+
+struct Console(HPCON);
+
+impl Drop for Console {
+    fn drop(&mut self) {
+        // SAFETY: the handle came from CreatePseudoConsole and is closed exactly once, here.
+        unsafe { ClosePseudoConsole(self.0) }
+    }
+}
+
+pub(crate) struct Pty {
+    process: OwnedHandle,
+    console: Mutex<Option<Console>>,
+    input: Mutex<Option<File>>,
+    output: Mutex<Receiver<Vec<u8>>>,
+    closed: Arc<AtomicBool>,
+}
+
+fn pipe() -> Result<(OwnedHandle, OwnedHandle), CockpitError> {
+    let (mut read, mut write): (HANDLE, HANDLE) = (ptr::null_mut(), ptr::null_mut());
+    // SAFETY: both out-pointers are valid; on success we own both new handles.
+    unsafe {
+        if CreatePipe(&mut read, &mut write, ptr::null(), 0) == 0 {
+            return Err(CockpitError::Failed);
+        }
+        Ok((
+            OwnedHandle::from_raw_handle(read),
+            OwnedHandle::from_raw_handle(write),
+        ))
+    }
+}
+
+fn coordinates(columns: u16, rows: u16) -> COORD {
+    // Callers bound both well inside i16.
+    COORD {
+        X: columns as i16,
+        Y: rows as i16,
+    }
+}
+
+/// Quote one argument the way the C runtime splits a command line.
+fn quote(line: &mut Vec<u16>, argument: &OsStr) {
+    let mut backslashes = 0;
+    line.push(u16::from(b'"'));
+    for unit in argument.encode_wide() {
+        if unit == u16::from(b'"') {
+            line.extend(std::iter::repeat_n(u16::from(b'\\'), backslashes + 1));
+        }
+        backslashes = if unit == u16::from(b'\\') {
+            backslashes + 1
+        } else {
+            0
+        };
+        line.push(unit);
+    }
+    line.extend(std::iter::repeat_n(u16::from(b'\\'), backslashes));
+    line.push(u16::from(b'"'));
+}
+
+fn start(exe: &Path, args: &[&str], console: HPCON) -> Result<OwnedHandle, CockpitError> {
+    let application: Vec<u16> = exe.as_os_str().encode_wide().chain([0]).collect();
+    let mut line = Vec::new();
+    quote(&mut line, exe.as_os_str());
+    for argument in args {
+        line.push(u16::from(b' '));
+        quote(&mut line, OsStr::new(argument));
+    }
+    line.push(0);
+
+    let mut size = 0;
+    // SAFETY: the documented sizing call; it writes only `size`.
+    unsafe { InitializeProcThreadAttributeList(ptr::null_mut(), 1, 0, &mut size) };
+    // usize elements give the opaque list pointer alignment.
+    let mut attributes = vec![0_usize; size.div_ceil(mem::size_of::<usize>())];
+    let list = attributes.as_mut_ptr().cast::<c_void>();
+    // SAFETY: `list` has at least `size` bytes and outlives every use below.
+    if unsafe { InitializeProcThreadAttributeList(list, 1, 0, &mut size) } == 0 {
+        return Err(CockpitError::Failed);
+    }
+
+    // SAFETY: all zeroes is a valid STARTUPINFOEXW and PROCESS_INFORMATION.
+    let (mut startup, mut process): (STARTUPINFOEXW, PROCESS_INFORMATION) =
+        unsafe { (mem::zeroed(), mem::zeroed()) };
+    startup.StartupInfo.cb = mem::size_of::<STARTUPINFOEXW>() as u32;
+    // Invalid standard handles keep the child from using ours when they are redirected.
+    startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    startup.StartupInfo.hStdInput = INVALID_HANDLE_VALUE;
+    startup.StartupInfo.hStdOutput = INVALID_HANDLE_VALUE;
+    startup.StartupInfo.hStdError = INVALID_HANDLE_VALUE;
+    startup.lpAttributeList = list;
+
+    // SAFETY: the strings are NUL-terminated (the command line is mutable as required), the attribute value
+    // is the pseudo console handle itself with its size, and the list is deleted once, after process creation.
+    let created = unsafe {
+        let attached = UpdateProcThreadAttribute(
+            list,
+            0,
+            PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE as usize,
+            console as *const c_void,
+            mem::size_of::<HPCON>(),
+            ptr::null_mut(),
+            ptr::null(),
+        ) != 0;
+        let created = attached
+            && CreateProcessW(
+                application.as_ptr(),
+                line.as_mut_ptr(),
+                ptr::null(),
+                ptr::null(),
+                0,
+                EXTENDED_STARTUPINFO_PRESENT,
+                ptr::null(),
+                ptr::null(),
+                &startup.StartupInfo,
+                &mut process,
+            ) != 0;
+        DeleteProcThreadAttributeList(list);
+        created
+    };
+    if !created {
+        return Err(CockpitError::Failed);
+    }
+    // SAFETY: CreateProcessW succeeded, so we own both handles; the thread handle is closed at once.
+    unsafe {
+        drop(OwnedHandle::from_raw_handle(process.hThread));
+        Ok(OwnedHandle::from_raw_handle(process.hProcess))
+    }
+}
+
+/// Always drain the pipe: closing a pseudo console can wait for its output to be read.
+fn pump(mut pipe: File, chunks: SyncSender<Vec<u8>>, closed: &AtomicBool) {
+    let mut buffer = [0; CHUNK];
+    loop {
+        let count = match pipe.read(&mut buffer) {
+            Ok(0) => return,
+            Ok(count) => count,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(_) => return,
+        };
+        let mut chunk = buffer[..count].to_vec();
+        while !closed.load(Ordering::Acquire) {
+            match chunks.try_send(chunk) {
+                Ok(()) | Err(TrySendError::Disconnected(_)) => break,
+                // A slow view holds the program back rather than growing a queue.
+                Err(TrySendError::Full(returned)) => {
+                    chunk = returned;
+                    thread::sleep(Duration::from_millis(5));
+                }
+            }
+        }
+    }
+}
+
+impl Pty {
+    pub(crate) fn spawn(
+        exe: &Path,
+        args: &[&str],
+        columns: u16,
+        rows: u16,
+    ) -> Result<Self, CockpitError> {
+        let (console_input, input) = pipe()?;
+        let (output, console_output) = pipe()?;
+        let mut handle: HPCON = 0;
+        // SAFETY: both pipe ends are live for the call, which duplicates what it keeps.
+        let result = unsafe {
+            CreatePseudoConsole(
+                coordinates(columns, rows),
+                console_input.as_raw_handle(),
+                console_output.as_raw_handle(),
+                0,
+                &mut handle,
+            )
+        };
+        if result < 0 {
+            return Err(CockpitError::Failed);
+        }
+        let console = Console(handle);
+        drop((console_input, console_output));
+
+        // Drain from the start, so that a failed launch can close the console too.
+        let closed = Arc::new(AtomicBool::new(false));
+        let (send, receive) = mpsc::sync_channel(QUEUED_CHUNKS);
+        let flag = closed.clone();
+        thread::Builder::new()
+            .name("cockpit-output".into())
+            .spawn(move || pump(File::from(output), send, &flag))
+            .map_err(|_| CockpitError::Failed)?;
+        let process = match start(exe, args, console.0) {
+            Ok(process) => process,
+            Err(error) => {
+                closed.store(true, Ordering::Release);
+                return Err(error);
+            }
+        };
+        Ok(Self {
+            process,
+            console: Mutex::new(Some(console)),
+            input: Mutex::new(Some(File::from(input))),
+            output: Mutex::new(receive),
+            closed,
+        })
+    }
+
+    fn exited(&self, wait_ms: u32) -> bool {
+        // SAFETY: we own the process handle for the life of `self`.
+        unsafe { WaitForSingleObject(self.process.as_raw_handle(), wait_ms) == WAIT_OBJECT_0 }
+    }
+
+    pub(crate) fn read(&self) -> Result<Vec<u8>, CockpitError> {
+        let output = self.output.try_lock().map_err(|_| CockpitError::Busy)?;
+        if self.closed.load(Ordering::Acquire) {
+            return Err(CockpitError::Closed);
+        }
+        let mut data = match output.recv_timeout(READ_WAIT) {
+            Ok(data) => data,
+            // The output pipe stays open after the program exits, so ask the process.
+            Err(RecvTimeoutError::Timeout) if !self.exited(0) => return Ok(Vec::new()),
+            Err(_) => return Err(CockpitError::Closed),
+        };
+        while data.len() < MAX_READ {
+            match output.try_recv() {
+                Ok(more) => data.extend(more),
+                Err(_) => break,
+            }
+        }
+        Ok(data)
+    }
+
+    pub(crate) fn write(&self, data: &[u8]) -> Result<(), CockpitError> {
+        let mut input = self.input.try_lock().map_err(|_| CockpitError::Busy)?;
+        input
+            .as_mut()
+            .ok_or(CockpitError::Closed)?
+            .write_all(data)
+            .map_err(|_| CockpitError::Closed)
+    }
+
+    pub(crate) fn resize(&self, columns: u16, rows: u16) -> Result<(), CockpitError> {
+        let console = self.console.lock().unwrap_or_else(PoisonError::into_inner);
+        let console = console.as_ref().ok_or(CockpitError::Closed)?;
+        // SAFETY: the lock keeps the pseudo console open for the call.
+        if unsafe { ResizePseudoConsole(console.0, coordinates(columns, rows)) } < 0 {
+            return Err(CockpitError::Failed);
+        }
+        Ok(())
+    }
+
+    /// End the client and its console within two seconds. Safe to call more than once.
+    pub(crate) fn close(&self) {
+        self.closed.store(true, Ordering::Release);
+        let console = self
+            .console
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let Some(console) = console else { return };
+        // Closing tells every attached program to exit. Older Windows blocks here until they do,
+        // so it runs aside while we hold the deadline.
+        let closing = thread::spawn(move || drop(console));
+        if !self.exited(CLOSE_GRACE_MS) {
+            // SAFETY: we own the process handle. Only the client is ended, never the herdr server.
+            unsafe { TerminateProcess(self.process.as_raw_handle(), 1) };
+            self.exited(KILL_WAIT_MS);
+        }
+        // A write blocked on a full pipe fails once the console is gone; never wait for it here.
+        if let Ok(mut input) = self.input.try_lock() {
+            input.take();
+        }
+        drop(closing);
+    }
+}
+
+impl Drop for Pty {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arguments_are_quoted_for_the_c_runtime() {
+        for (input, expected) in [
+            ("plain", r#""plain""#),
+            ("two words", r#""two words""#),
+            (r#"say "hi""#, r#""say \"hi\"""#),
+            (r"trailing\", r#""trailing\\""#),
+        ] {
+            let mut line = Vec::new();
+            quote(&mut line, OsStr::new(input));
+            assert_eq!(String::from_utf16(&line).unwrap(), expected);
+        }
+    }
+}

@@ -11,6 +11,7 @@ export const PAGE_TITLES: Record<Page, string> = {
   approvals: "Approvals",
   activity: "Activity",
   machine: "Machine",
+  cockpit: "Cockpit",
   settings: "Settings",
 };
 
@@ -65,6 +66,7 @@ export const COPY: Record<Tone, Copy> = {
       approvals: "Things that wait for your OK.",
       activity: "What happened, in order.",
       machine: "What’s running on this computer and what the job board sees.",
+      cockpit: "Watch and run the terminal programs on this computer.",
       settings: "How this app looks and behaves.",
     },
     status: {
@@ -87,6 +89,7 @@ export const COPY: Record<Tone, Copy> = {
       approvals: "Approval gates awaiting a human decision.",
       activity: "Gateway events and audit history.",
       machine: "Local runtime, worker presence, logs and inventory.",
+      cockpit: "The herdr session: terminal, panes and one-off jobs.",
       settings: "Appearance, wording and per-user OS integration.",
     },
     status: {

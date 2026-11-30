@@ -49,6 +49,8 @@ export type Mock = {
   socketDown?: boolean;
   /** Every gateway read fails with this native error name. */
   gatewayError?: string;
+  /** herdr is found on this computer. Without it the native side answers nothing about a cockpit. */
+  herdr?: boolean;
 };
 
 export type Win = Window & {
@@ -79,8 +81,24 @@ export async function open(page: Page, hash = "", mock: Mock = {}) {
     document.addEventListener("securitypolicyviolation", (event) => win.violations.push(event.violatedDirective));
     win.isTauri = true;
     win.__TAURI_INTERNALS__ = {
-      invoke: async (cmd: string, args: { enabled?: boolean; jobId?: string }) => {
+      invoke: async (cmd: string, args: { enabled?: boolean; jobId?: string; session?: number }) => {
         win.calls.push([cmd, args]);
+        if (mock.herdr && cmd.startsWith("cockpit_")) {
+          if (cmd === "cockpit_status") return { available: true, session: "example" };
+          if (cmd === "cockpit_panes") {
+            return { server_running: true, panes: [{ id: "w1:p1", label: "example-watcher", workspace: "services", agent_status: "idle" }] };
+          }
+          if (cmd === "cockpit_pane_read") return "watcher: 3 files checked";
+          if (cmd === "cockpit_run_job") return { outcome: "started", pane_id: "w1:p2" };
+          if (cmd === "cockpit_terminal_open") return 1;
+          if (cmd === "cockpit_terminal_read") {
+            await pause(100);
+            const first = win.calls.filter(([name]) => name === cmd).length === 1;
+            const text = first ? "\u001b[38;2;120;200;160mexample herdr session\u001b[0m\r\n$ " : "";
+            return new TextEncoder().encode(text).buffer;
+          }
+          return null;
+        }
         if (cmd === "runtime_status") {
           if (!mock.runtime) throw "offline";
           return mock.runtime;

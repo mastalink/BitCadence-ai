@@ -1,5 +1,5 @@
 [workspace]
-members = ["app", "crates/bcd-gateway", "crates/bcd-runtime-client"]
+members = ["app", "crates/bcd-cockpit", "crates/bcd-gateway", "crates/bcd-runtime-client"]
 resolver = "2"
 
 [workspace.package]

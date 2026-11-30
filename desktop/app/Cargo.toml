@@ -8,6 +8,7 @@ publish.workspace = true
 tauri-build = { version = "=2.7.6", features = ["isolation"] }
 
 [dependencies]
+bcd-cockpit = { path = "../crates/bcd-cockpit" }
 bcd-gateway = { path = "../crates/bcd-gateway" }
 bcd-runtime-client = { path = "../crates/bcd-runtime-client" }
 tokio = { version = "=1.54.1", features = ["macros", "process", "sync", "time"] }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { commandsFor, jobCommands, type Action } from "./commands";
 import { Brand } from "./components/Brand";
 import { CommandPalette } from "./components/CommandPalette";
@@ -106,8 +106,38 @@ function useRuntime(onHealth: (previous: Health | null, next: Health) => void) {
   return connection;
 }
 
+/** True only while herdr is found. Looked up again when the window regains focus. */
+function useCockpit(offered: boolean) {
+  const [available, setAvailable] = useState<boolean | null>(offered ? null : false);
+  useEffect(() => {
+    if (!offered || !native.desktop()) {
+      setAvailable(false);
+      return;
+    }
+    let alive = true;
+    const look = async () => {
+      const found = await native.cockpitAvailable();
+      if (alive) setAvailable(found);
+    };
+    void look();
+    window.addEventListener("focus", look);
+    return () => {
+      alive = false;
+      window.removeEventListener("focus", look);
+    };
+  }, [offered]);
+  return available;
+}
+
+type AppProps = {
+  transport: Transport;
+  session?: WebSession;
+  /** The desktop's terminal screen. The web build passes none. */
+  cockpit?: ComponentType;
+};
+
 /** `session` is the web build's sign-in. The desktop passes none: its credential stays native. */
-export function App({ transport, session }: { transport: Transport; session?: WebSession }) {
+export function App({ transport, session, cockpit: CockpitScreen }: AppProps) {
   const web = transport.kind === "web";
   const appName = web ? "BitCadence" : "BitCadence Desktop";
   const board = useMemo(() => createBoard(transport), [transport]);
@@ -120,7 +150,11 @@ export function App({ transport, session }: { transport: Transport; session?: We
   }, [board, web]);
 
   const [prefs, changePrefs] = usePrefs();
-  const route = useRoute();
+  const asked = useRoute();
+  const cockpit = useCockpit(Boolean(CockpitScreen));
+  // Without herdr the screen does not exist: a link to it shows "now".
+  const route: Route = asked.page === "cockpit" && cockpit === false ? { page: "now", jobId: null } : asked;
+  const pages = PAGES.filter((page) => page !== "cockpit" || cockpit === true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [notices, setNotices] = useState<Notice[]>([]);
@@ -156,6 +190,8 @@ export function App({ transport, session }: { transport: Transport; session?: We
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      // Keys typed into a terminal belong to the program in it.
+      if (event.target instanceof Element && event.target.closest(".terminal-host")) return;
       if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setPanelOpen(false);
@@ -219,7 +255,7 @@ export function App({ transport, session }: { transport: Transport; session?: We
         </button>}
       </header>
       <nav className="nav" aria-label="Main">
-        {PAGES.map((page) => (
+        {pages.map((page) => (
           <a key={page} href={toHash({ page, jobId: null })} aria-current={route.page === page ? "page" : undefined}>
             {PAGE_TITLES[page]}
           </a>
@@ -230,7 +266,7 @@ export function App({ transport, session }: { transport: Transport; session?: We
         <h1 ref={heading} tabIndex={-1}>{PAGE_TITLES[route.page]}</h1>
         <p className="lede">{copy.pages[route.page]}</p>
         {/* A state that waits for a person follows the owner to every screen. */}
-        {!web && (route.page === "now" || (route.page !== "machine" && attention === "")) && (
+        {!web && (route.page === "now" || (route.page !== "machine" && route.page !== "cockpit" && attention === "")) && (
           <section className="card status" role="status" data-attention={attention}>
             <h2>
               <span className="indicator" data-health={health} data-attention={attention} aria-hidden="true" />
@@ -254,6 +290,12 @@ export function App({ transport, session }: { transport: Transport; session?: We
             </section>
           ) : (
             <Machine tone={prefs.tone} />
+          )
+        ) : route.page === "cockpit" ? (
+          cockpit && CockpitScreen && (
+            <Suspense fallback={<p className="note">Opening the cockpit…</p>}>
+              <CockpitScreen />
+            </Suspense>
           )
         ) : (
           <>
@@ -284,7 +326,7 @@ export function App({ transport, session }: { transport: Transport; session?: We
       {panelOpen && <Notifications notices={notices} onClear={() => setNotices([])} onClose={closePanel} />}
       {paletteOpen && (
         <CommandPalette
-          commands={commandsFor(prefs, !web)}
+          commands={commandsFor(prefs, !web, pages)}
           searchable={jobCommands(data.jobs)}
           onRun={run}
           onClose={() => setPaletteOpen(false)}

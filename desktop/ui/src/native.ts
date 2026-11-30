@@ -26,3 +26,31 @@ export const integrationStatus = () => invoke<Integrations>("integration_status"
 export const setLinkHandler = (enabled: boolean) => invoke<void>("set_link_handler", { enabled });
 export const setNativeNotifications = (enabled: boolean) => invoke<void>("set_native_notifications", { enabled });
 export const setCloseToTray = (enabled: boolean) => invoke<void>("set_close_to_tray", { enabled });
+
+export type Pane = { id: string; label: string; workspace: string; agent_status: string };
+export type Panes = { server_running: boolean; panes: Pane[] };
+export type JobOutcome = { outcome: "started"; pane_id: string } | { outcome: "cancelled" };
+
+/** Anything but a clear yes hides the cockpit. */
+export async function cockpitAvailable(): Promise<boolean> {
+  try {
+    return (await invoke<{ available?: unknown } | null>("cockpit_status"))?.available === true;
+  } catch {
+    return false;
+  }
+}
+
+export const cockpitPanes = () => invoke<Panes>("cockpit_panes");
+export const readPane = (paneId: string) => invoke<string>("cockpit_pane_read", { paneId });
+export const runJob = (label: string, command: string) => invoke<JobOutcome>("cockpit_run_job", { label, command });
+
+export const terminal = {
+  open: (columns: number, rows: number) => invoke<number>("cockpit_terminal_open", { columns, rows }),
+  /** Raw output bytes; empty when there was nothing new. */
+  read: async (session: number) =>
+    new Uint8Array(await invoke<ArrayBuffer | number[]>("cockpit_terminal_read", { session })),
+  write: (session: number, data: string) => invoke<void>("cockpit_terminal_write", { session, data }),
+  resize: (session: number, columns: number, rows: number) =>
+    invoke<void>("cockpit_terminal_resize", { session, columns, rows }),
+  close: (session: number) => invoke<void>("cockpit_terminal_close", { session }),
+};
