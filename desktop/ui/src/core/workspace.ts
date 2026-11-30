@@ -42,3 +42,12 @@ export type Workspace = {
   schedules: () => Promise<Schedules>;
   calendar: () => Promise<Calendar>;
 };
+
+export type ScoreRun = {
+  title: string;
+  status: string;
+  partial: boolean;
+  tasks: { id: string; title: string; onReject: string; role: string; reviewRole: string }[];
+  dispatch: { task: string; phase: string; jobId: string; status: string }[];
+  jobs: import("./types").Job[];
+};

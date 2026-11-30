@@ -1,12 +1,12 @@
 import { homeGroups, homeLine, words } from "../core/jobs";
 import { pluginError, pluginNeeds, type PluginStore } from "../core/plugins";
-import { toHash } from "../route";
+import { isRunId, toHash } from "../route";
 import { usePluginBoard } from "./Plugins";
 import { JobCard, useBoard, type ScreenProps } from "./shared";
 
 const SHOWN = 20;
 
-export function Now({ board, tone, plugins }: ScreenProps & { plugins: PluginStore }) {
+export function Now({ board, tone, transport, plugins }: ScreenProps & { plugins: PluginStore }) {
   const { jobs, approvals, loaded } = useBoard(board);
   const local = usePluginBoard(plugins);
   const needs = pluginNeeds(local.plugins);
@@ -71,7 +71,11 @@ export function Now({ board, tone, plugins }: ScreenProps & { plugins: PluginSto
                 job={{ ...current, title: words(title) }}
                 tone={tone}
                 line={`${homeLine(current)}${current.attempt > 1 ? ` (round ${current.attempt})` : ""}`}
-              />
+              >
+                {transport.kind === "web" && isRunId(current.score_run) && (
+                  <a href={toHash({ page: "score-live", jobId: null, runId: current.score_run })}>Watch {title} live</a>
+                )}
+              </JobCard>
             ))}
           </ul>
         )}

@@ -20,6 +20,9 @@ import { JobDetail } from "./screens/JobDetail";
 import { Jobs } from "./screens/Jobs";
 import { Now } from "./screens/Now";
 import { Plugins } from "./screens/Plugins";
+import { ScoreLive } from "./screens/ScoreLive";
+import { Ask } from "./screens/Ask";
+import { Governance } from "./screens/Governance";
 import { HelpersScreen, PortfolioScreen, SchedulesScreen } from "./screens/Workspace";
 import { Problem, useBoard } from "./screens/shared";
 import type { WebSession } from "./transport/web";
@@ -166,10 +169,10 @@ export function App({ transport, session, cockpit: CockpitScreen }: AppProps) {
   // The web build has no local runtime, so it has no Plugins screen. Without herdr there is no Cockpit.
   // A link to a screen that does not exist shows "now".
   const missing =
-    (requested.page === "plugins" && !transport.plugins) || (requested.page === "cockpit" && cockpit === false);
+    ((requested.page === "ask" || requested.page === "score-live") && !session) || (requested.page === "plugins" && !transport.plugins) || (requested.page === "cockpit" && cockpit === false);
   const route: Route = missing ? { page: "now", jobId: null } : requested;
   const pages = PAGES.filter(
-    (page) => (page !== "plugins" || transport.plugins) && (page !== "cockpit" || cockpit === true),
+    (page) => page !== "score-live" && (page !== "ask" || session) && (page !== "plugins" || transport.plugins) && (page !== "cockpit" || cockpit === true),
   );
   const [workspaceRevision, setWorkspaceRevision] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -307,6 +310,10 @@ export function App({ transport, session, cockpit: CockpitScreen }: AppProps) {
             />
             {web && <p><a className="back" href="/console-legacy">Open the legacy console</a></p>}
           </>
+        ) : route.page === "ask" && session ? (
+          <Ask client={session.ask} onStarted={() => void board.refresh()} />
+        ) : route.page === "score-live" && route.runId && session ? (
+          <ScoreLive key={route.runId} {...screen} runId={route.runId} read={session.scoreRun} />
         ) : route.page === "portfolio" && reports ? (
           <PortfolioScreen key={workspaceRevision} {...reports} />
         ) : route.page === "helpers" && reports ? (
@@ -353,6 +360,7 @@ export function App({ transport, session, cockpit: CockpitScreen }: AppProps) {
               ))}
             {route.page === "approvals" && <Approvals key={route.jobId ?? ""} {...screen} jobId={route.jobId} />}
             {route.page === "activity" && <Activity {...screen} />}
+            {route.page === "governance" && <Governance {...screen} />}
           </>
         )}
       </main>

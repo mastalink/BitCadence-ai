@@ -1,6 +1,6 @@
 import { GatewayFailure } from "../core/transport";
-import type { Calendar, Helpers, JobLink, Portfolio, Schedules } from "../core/workspace";
-import { gatewayText as text } from "./wire";
+import type { Calendar, Helpers, JobLink, Portfolio, Schedules, ScoreRun } from "../core/workspace";
+import { gatewayText as text, toJob } from "./wire";
 
 type RecordRow = Record<string, unknown>;
 
@@ -84,5 +84,22 @@ export function calendar(value: unknown): Calendar {
       timezone: text(item.timezone), utc_date: text(item.utc_date),
     })),
     truncated: bool(data.truncated),
+  };
+}
+
+export function scoreRun(value: unknown): ScoreRun {
+  const data = row(value);
+  return {
+    title: text(data.title),
+    status: text(data.status),
+    partial: bool(data.partial),
+    tasks: rows(data.tasks).map((task) => ({
+      id: text(task.id), title: text(task.title), onReject: text(task.on_reject),
+      role: text(task.role), reviewRole: text(task.review_role),
+    })),
+    dispatch: rows(data.dispatch).map((item) => ({
+      task: text(item.task), phase: text(item.phase), jobId: text(item.job_id), status: text(item.status),
+    })),
+    jobs: rows(data.jobs).map(toJob),
   };
 }

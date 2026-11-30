@@ -3,6 +3,7 @@
 import { GatewayFailure, type FailureKind, type Transport, type Watcher } from "../core/transport";
 import { toEvent, toJob } from "./wire";
 import * as workspace from "./workspace";
+import { askClient } from "./ask";
 
 /** Shared with the legacy console, so signing in once covers both. */
 export const CONNECTION_KEY = "bitcadence_conn";
@@ -170,6 +171,8 @@ export function webTransport(options: Options = {}) {
 
   return {
     transport,
+    ask: askClient(api),
+    scoreRun: async (id: string) => workspace.scoreRun(await api(`/api/score/autonomy/runs/${segment(id)}`)),
     hasToken: () => token() !== "",
     saveToken(value: string) {
       store().setItem(CONNECTION_KEY, JSON.stringify({ url: origin, token: value.trim() }));
