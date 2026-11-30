@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import dataclass, field
 import os
+import re
 from subprocess import TimeoutExpired
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -20,12 +21,15 @@ from mco.agentd.supervisor import (
 from mco.killswitch import _exists_fail_closed, stop_active
 
 from .contract import Event, Status, Task
-from .grants import GrantError, parameter_argv, read_owner, verify_grant
+from .grants import GrantError, parameter_argv, read_owner, verify_grant, verify_trust_grant
 from .monitoring import PENDING_PROBE, ProbeObservation
 from .state import PluginState
-from .trust import Candidate, LOCK_NAME, discover, inspect_plugin, read_lock, trust_changes
+from .trust import (
+    Candidate, LOCK_NAME, discover, inspect_plugin, read_lock, review_document, trust_changes, write_lock_entry,
+)
 
 OUTPUT_LIMIT = 256 * 1024
+PLUGIN_ID = re.compile(r"[a-z][a-z0-9-]{0,63}")
 # Credentials and configuration for clients must never be copied into children.
 OS_ENV = {
     "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "TEMP", "TMP", "TMPDIR", "HOME",
@@ -92,6 +96,8 @@ class PluginRunner:
         else:
             self.say("plugin audit chain invalid; actions disabled")
         self.candidates: dict[str, Candidate] = {}
+        # Valid candidates that await the owner's review. They never run.
+        self.pending: dict[str, Candidate] = {}
         self.inventory: dict[str, dict] = {}
         self.status: dict[tuple[str, str], dict] = {}
         self.probes: dict[tuple[str, str], ProbeObservation] = {}
@@ -110,6 +116,7 @@ class PluginRunner:
             self.say("plugin trust lock invalid; plugins paused")
         inventory = {}
         candidates: dict[str, Candidate] = {}
+        pending: dict[str, Candidate] = {}
         hashes: dict[Path, str] = {}
         for manifest in discover(self.home / "plugins"):
             try:
@@ -122,10 +129,14 @@ class PluginRunner:
             if plugin in inventory:
                 inventory[plugin] = {"state": "review", "error": "duplicate plugin id"}
                 candidates.pop(plugin, None)
+                pending.pop(plugin, None)
                 continue
             changes = trust_changes(candidate, approved.get(plugin))
             if changes:
                 inventory[plugin] = {"state": "review", "changes": changes}
+                if candidate.manifest.identity.instance != self.owner_instance:
+                    pending[plugin] = candidate
+                    inventory[plugin]["candidate"] = review_document(candidate, approved.get(plugin))
             elif candidate.manifest.identity.instance == self.owner_instance:
                 inventory[plugin] = {"state": "review", "error": "plugin identity conflicts with owner"}
             else:
@@ -149,14 +160,20 @@ class PluginRunner:
                 for collection in (self.status, self.probes, self.restarts, self.next_checks):
                     for key in [key for key in collection if key[0] == plugin]:
                         del collection[key]
+        for plugin, item in inventory.items():
+            item["paused_by_owner"] = _exists_fail_closed(self._pause_file(plugin))
         self.inventory = inventory
         self.candidates = candidates
+        self.pending = pending
+
+    def _pause_file(self, plugin: str) -> Path:
+        return self.home / "plugin-pauses" / "plugins" / plugin
 
     def _blocked(self, plugin: str, channel: str | None = None) -> bool:
-        pauses = self.home / "plugin-pauses"
         return (plugin in self.disabled_plugins or self.closed or self.blocked() or stop_active()
-                or _exists_fail_closed(pauses / "plugins" / plugin)
-                or (channel is not None and _exists_fail_closed(pauses / "channels" / channel)))
+                or _exists_fail_closed(self._pause_file(plugin))
+                or (channel is not None
+                    and _exists_fail_closed(self.home / "plugin-pauses" / "channels" / channel)))
 
     def _spawn(self, candidate: Candidate, command: str, *, extra: list[str] | None = None,
                run: str | None = None, owner: str | None = None, expires_at: float | None = None) -> None:
@@ -429,6 +446,69 @@ class PluginRunner:
             self.state.finish(run, "failed", self.wall())
             raise PluginRefused("action spawn failed") from None
         return run
+
+    def pause(self, plugin: str) -> None:
+        """Stop one plugin. Restricting what runs needs no grant, only access to the control API."""
+        if self.closed:
+            raise PluginRefused("plugin runner is stopped")
+        self._refresh()
+        if not PLUGIN_ID.fullmatch(plugin) or plugin not in self.inventory:
+            raise PluginRefused("plugin not found")
+        switch = self._pause_file(plugin)
+        try:
+            switch.parent.mkdir(parents=True, exist_ok=True)
+            switch.touch()
+        except OSError:
+            raise PluginRefused("plugin could not be paused") from None
+        self._refresh()
+        # Terminate anything already running for it now, not at the next tick.
+        self._poll()
+        if self.audit_ok:
+            self.state.record(plugin, "trust:pause", "control-api", self.wall())
+
+    def _confirmed(self, plugin: str, operation: str, grant: dict) -> tuple[Candidate, str]:
+        """Verify and consume an owner grant for one exact candidate."""
+        if self.closed:
+            raise PluginRefused("plugin runner is stopped")
+        if not self.audit_ok:
+            raise PluginRefused("plugin audit chain is invalid")
+        self._refresh()
+        try:
+            claims = verify_trust_grant(
+                grant, key=self.owner_key, owner=self.owner_instance, audience=self.audience,
+                plugin=plugin, operation=operation, now=self.wall(),
+            )
+        except GrantError as exc:
+            raise PluginRefused(str(exc)) from None
+        candidate = (self.pending if operation == "approve" else self.candidates).get(plugin)
+        if candidate is None:
+            raise PluginRefused("plugin is not awaiting this operation")
+        if candidate.fingerprint != claims.trust:
+            raise PluginRefused("plugin changed since it was reviewed")
+        run = uuid4().hex
+        if not self.state.admit(run, claims.nonce, plugin, "trust:" + operation, claims.owner, self.wall()):
+            raise PluginRefused("owner grant already used")
+        return candidate, run
+
+    def approve(self, plugin: str, grant: dict) -> None:
+        candidate, run = self._confirmed(plugin, "approve", grant)
+        try:
+            write_lock_entry(self.home / LOCK_NAME, candidate)
+        except (OSError, ValueError):
+            self.state.finish(run, "failed", self.wall())
+            raise PluginRefused("plugin trust lock could not be updated") from None
+        self.state.finish(run, "ok", self.wall())
+        self._refresh()
+
+    def enable(self, plugin: str, grant: dict) -> None:
+        _, run = self._confirmed(plugin, "enable", grant)
+        try:
+            self._pause_file(plugin).unlink(missing_ok=True)
+        except OSError:
+            self.state.finish(run, "failed", self.wall())
+            raise PluginRefused("plugin pause could not be removed") from None
+        self.state.finish(run, "ok", self.wall())
+        self._refresh()
 
     def action_result(self, run: str) -> dict | None:
         return self.state.action_result(run)

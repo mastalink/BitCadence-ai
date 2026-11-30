@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from typing import Any, Iterator, TYPE_CHECKING
+from typing import Any, Callable, Iterator, TYPE_CHECKING
 
 from fastapi import FastAPI, HTTPException
 from fastapi.routing import APIRoute
@@ -18,6 +18,7 @@ from .plugins.runner import PluginRefused
 
 if TYPE_CHECKING:  # pragma: no cover
     from .core import Runtime
+    from .plugins.runner import PluginRunner
 
 
 class MaintenanceRequest(BaseModel):
@@ -26,6 +27,10 @@ class MaintenanceRequest(BaseModel):
 
 class PluginActionRequest(BaseModel):
     parameters: dict[str, Any]
+    grant: dict[str, Any]
+
+
+class PluginTrustRequest(BaseModel):
     grant: dict[str, Any]
 
 
@@ -78,6 +83,28 @@ def create_runtime_app(runtime: "Runtime") -> FastAPI:
             except PluginRefused as exc:
                 raise HTTPException(status_code=409, detail=str(exc)) from None
             return {"run": run}
+
+    def change_plugin(operation: Callable[["PluginRunner"], None]) -> dict[str, bool]:
+        with mutation():
+            if runtime.plugins is None:
+                raise HTTPException(status_code=503, detail="plugin runner unavailable")
+            try:
+                operation(runtime.plugins)
+            except PluginRefused as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from None
+            return {"ok": True}
+
+    @app.post("/v1/plugins/{plugin}/approve", dependencies=protected)
+    def approve_plugin(plugin: str, request: PluginTrustRequest) -> dict[str, bool]:
+        return change_plugin(lambda plugins: plugins.approve(plugin, request.grant))
+
+    @app.post("/v1/plugins/{plugin}/pause", dependencies=protected)
+    def pause_plugin(plugin: str) -> dict[str, bool]:
+        return change_plugin(lambda plugins: plugins.pause(plugin))
+
+    @app.post("/v1/plugins/{plugin}/enable", dependencies=protected)
+    def enable_plugin(plugin: str, request: PluginTrustRequest) -> dict[str, bool]:
+        return change_plugin(lambda plugins: plugins.enable(plugin, request.grant))
 
     @app.get("/v1/plugins/actions/{run}", dependencies=protected)
     def get_plugin_action(run: str) -> dict:

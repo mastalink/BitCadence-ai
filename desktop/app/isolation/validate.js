@@ -10,6 +10,7 @@ window.__TAURI_ISOLATION_HOOK__ = (message) => {
     "gateway_approvals",
     "gateway_events",
     "gateway_next_event",
+    "plugin_list",
     "next_navigation",
     "integration_status",
     "cockpit_status",
@@ -17,15 +18,26 @@ window.__TAURI_ISOLATION_HOOK__ = (message) => {
   ];
   const switches = ["set_link_handler", "set_native_notifications", "set_close_to_tray"];
   const notices = ["runtime_connected", "runtime_disconnected", "stop_active", "maintenance", "test"];
+  // Names, fingerprints and run identifiers have one canonical form each.
+  const name = /^[a-z][a-z0-9-]{0,63}$/;
+  const fingerprint = /^[0-9a-f]{64}$/;
+  const runId = /^[0-9a-f]{32}$/;
+  const text = (value, pattern) => typeof value === "string" && pattern.test(value);
+  const exactly = (...keys) =>
+    isRecord && Object.keys(payload).length === keys.length && keys.every((key) => Object.hasOwn(payload, key));
+  const parameters = (value) =>
+    value != null && typeof value === "object" && !Array.isArray(value) &&
+    Object.keys(value).length <= 32 &&
+    Object.entries(value).every(([key, item]) =>
+      name.test(key) &&
+      (typeof item === "boolean" || Number.isSafeInteger(item) || (typeof item === "string" && item.length <= 512)));
   const controls = ["stop", "enter_maintenance", "leave_maintenance"];
   const jobId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   const paneId = /^[A-Za-z0-9_.:][A-Za-z0-9_.:-]{0,63}$/;
   const jobLabel = /^[A-Za-z0-9]([A-Za-z0-9 _.:-]{0,62}[A-Za-z0-9_.:-])?$/;
   const hidden = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/;
   const whole = (value, max) => Number.isInteger(value) && value >= 1 && value <= max;
-  const text = (value, max) => typeof value === "string" && value.length >= 1 && value.length <= max;
-  const exactly = (...keys) =>
-    isRecord && Object.keys(payload).length === keys.length && keys.every((key) => Object.hasOwn(payload, key));
+  const sized = (value, max) => typeof value === "string" && value.length >= 1 && value.length <= max;
   const session = () => whole(payload.session, 4294967295);
   const size = () => whole(payload.columns, 500) && whole(payload.rows, 300);
   const cockpit = {
@@ -34,11 +46,11 @@ window.__TAURI_ISOLATION_HOOK__ = (message) => {
       exactly("label", "command") &&
       typeof payload.label === "string" &&
       jobLabel.test(payload.label) &&
-      text(payload.command, 1024) &&
+      sized(payload.command, 1024) &&
       !hidden.test(payload.command),
     "cockpit_terminal_open": () => exactly("columns", "rows") && size(),
     "cockpit_terminal_read": () => only("session") && session(),
-    "cockpit_terminal_write": () => exactly("session", "data") && session() && text(payload.data, 8192),
+    "cockpit_terminal_write": () => exactly("session", "data") && session() && sized(payload.data, 8192),
     "cockpit_terminal_resize": () => exactly("session", "columns", "rows") && session() && size(),
     "cockpit_terminal_close": () => only("session") && session(),
   };
@@ -48,6 +60,25 @@ window.__TAURI_ISOLATION_HOOK__ = (message) => {
     }
   } else if (noArguments.includes(cmd)) {
     if (payload == null || (isRecord && Object.keys(payload).length === 0)) {
+      return message;
+    }
+  } else if (cmd === "plugin_pause") {
+    if (exactly("plugin") && text(payload.plugin, name)) {
+      return message;
+    }
+  } else if (cmd === "plugin_approve" || cmd === "plugin_enable") {
+    if (exactly("plugin", "trust") && text(payload.plugin, name) && text(payload.trust, fingerprint)) {
+      return message;
+    }
+  } else if (cmd === "plugin_run_action") {
+    if (
+      exactly("plugin", "action", "trust", "parameters") && text(payload.plugin, name) &&
+      text(payload.action, name) && text(payload.trust, fingerprint) && parameters(payload.parameters)
+    ) {
+      return message;
+    }
+  } else if (cmd === "plugin_action_result") {
+    if (exactly("run") && text(payload.run, runId)) {
       return message;
     }
   } else if (cmd === "machine_control") {

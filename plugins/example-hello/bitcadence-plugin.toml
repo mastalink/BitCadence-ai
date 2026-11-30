@@ -31,7 +31,7 @@ title = "Example hello"
 [[views.overview.components]]
 type = "metric"
 label = "Example count"
-field = "count"
+field = "/metrics/count"
 
 [[views.overview.components]]
 type = "action"

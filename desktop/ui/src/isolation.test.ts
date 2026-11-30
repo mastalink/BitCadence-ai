@@ -59,7 +59,7 @@ test("isolation allows only argument-free native reads", () => {
   const validate = loadIsolation();
   const reads = [
     "runtime_status", "gateway_jobs", "gateway_approvals", "gateway_events", "gateway_next_event",
-    "next_navigation", "integration_status",
+    "next_navigation", "integration_status", "plugin_list",
   ];
   for (const cmd of reads) {
     const request = { cmd, payload: {} };
@@ -141,5 +141,39 @@ test("isolation allows only the typed cockpit requests", () => {
   ];
   for (const [cmd, payload] of invalid) {
     expect(() => validate({ cmd, payload }), `${cmd} ${JSON.stringify(payload)}`).toThrow("Desktop IPC request denied");
+  }
+});
+
+test("plugin requests take only canonical names, fingerprints and plain parameters", () => {
+  const validate = loadIsolation();
+  const trust = "a".repeat(64);
+  const run = { plugin: "example-hello", action: "greet", trust, parameters: { name: "Example", count: 1, loud: true } };
+  const good: [string, object][] = [
+    ["plugin_pause", { plugin: "example-hello" }],
+    ["plugin_approve", { plugin: "example-hello", trust }],
+    ["plugin_enable", { plugin: "example-hello", trust }],
+    ["plugin_run_action", run],
+    ["plugin_action_result", { run: "0".repeat(32) }],
+  ];
+  const denied = "Desktop IPC request denied";
+  for (const [cmd, payload] of good) {
+    expect(validate({ cmd, payload })).toEqual({ cmd, payload });
+    for (const bad of [{}, null, [], { ...payload, method: "POST" }, { ...payload, url: "https://gateway.example" }]) {
+      expect(() => validate({ cmd, payload: bad }), cmd).toThrow(denied);
+    }
+  }
+  for (const plugin of ["../x", "a/b", "A", "", 5, ["a"], "a?b"]) {
+    expect(() => validate({ cmd: "plugin_pause", payload: { plugin } })).toThrow(denied);
+  }
+  for (const change of [
+    { trust: "A".repeat(64) }, { trust: "a" }, { action: "../approve" },
+    { parameters: [] }, { parameters: null }, { parameters: { "Bad Name": "x" } }, { parameters: { name: {} } },
+    { parameters: { name: ["x"] } }, { parameters: { count: 1.5 } }, { parameters: { name: "x".repeat(513) } },
+  ]) {
+    expect(() => validate({ cmd: "plugin_run_action", payload: { ...run, ...change } })).toThrow(denied);
+  }
+  expect(() => validate({ cmd: "plugin_action_result", payload: { run: "../runtime/stop" } })).toThrow(denied);
+  for (const cmd of ["plugin_request", "plugin_grant", "plugin_sign"]) {
+    expect(() => validate({ cmd, payload: {} })).toThrow(denied);
   }
 });

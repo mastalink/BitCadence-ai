@@ -12,7 +12,8 @@ register an OS task. See [the example manifest](../../plugins/example-hello/bitc
 2. Run the same command with **--lock-entry** and review all absolute paths, manifest and file hashes, and the
    files themselves. Install the reviewed plugin section in **~/.mco/plugins.lock.toml**, with a single
    top-level **version = 1**. Keep this deployment-specific lock private. Generate a fresh entry after changing
-   an executable, script or manifest. The CLI never edits the lock or runs plugin commands.
+   an executable, script or manifest. The CLI never edits the lock or runs plugin commands. The desktop Plugins
+   screen can show the same review and ask the runtime to pin it, see **Trust operations** below.
 3. Let the runtime discover the plugin. The authenticated **GET /v1/plugins** shows its trust state, changes on
    review, status, views, action definitions and a bounded list of recent structured events.
 
@@ -38,19 +39,49 @@ OS user and can access that user's files. Install only code the owner trusts.
 - Lines starting with **@@bcd** and a space can carry an event JSON object with **type**, **state** and optional
   integer **progress** from 0 to 100. The runtime retains the latest 32 validated events per plugin. Command output
   is capped at 256 KiB.
-- **views** carry fixed component descriptions and data references. **resources** are advisory.
+- **views** carry fixed component descriptions and data references. A component **field** is either a metric
+  name or an RFC 6901 JSON Pointer into the plugin's latest status document (the metric name **count** means
+  **/metrics/count**). There are no expressions. Component types are **heading**, **text**, **badge**,
+  **metric**, **table** and **action**; an **action** component names one of the manifest's actions.
+  **resources** are advisory.
 - Existing global STOP and maintenance prevent plugin execution. A file at
   **~/.mco/plugin-pauses/plugins/PLUGIN** pauses that plugin. A file at
   **~/.mco/plugin-pauses/channels/CHANNEL** pauses commands declaring that channel. The runtime checks before
   spawning and each tick, terminates affected children and records an interrupted action as refused. A completed
   external effect still needs reconciliation.
 
+## Trust operations
+
+**GET /v1/plugins** reports a **candidate** for each plugin awaiting review: the fingerprint, manifest hashes,
+declared identity, resolved commands and each file's approved and current hash. **paused_by_owner** reports the
+per-plugin pause file.
+
+| Request | Body | Effect |
+| --- | --- | --- |
+| **POST /v1/plugins/PLUGIN/pause** | none | Creates the pause file and stops the plugin's processes |
+| **POST /v1/plugins/PLUGIN/approve** | **grant** | Pins the reviewed candidate in the trust lock |
+| **POST /v1/plugins/PLUGIN/enable** | **grant** | Removes the pause file of a trusted plugin |
+
+Pausing only restricts what runs, so the control credential is enough. Approving and enabling expand what runs
+and need an owner grant. A trust grant has the claims **nonce**, **owner**, **plugin**, **operation** (**approve**
+or **enable**), **trust**, **audience**, **issued_at**, **expires_at** and **verification**, signed like an action
+grant but over the prefix **bitcadence.owner-trust/1**, so neither kind verifies as the other. It lasts at most
+60 seconds, is used once, and is refused if the plugin changed after the review. Approval rewrites the lock
+atomically and keeps other entries; comments in that file are not kept. An unreadable lock is never overwritten.
+Each operation is recorded in the audit chain.
+
+These controls protect the API boundary. A process running as the same OS user can still edit the lock, pause or
+owner files directly, which is why plugins are limited to code the owner trusts.
+
 ## Owner actions
 
 Install **~/.mco/plugin-owner.toml** with the owner's **instance** and the native confirmation issuer's Ed25519
 **public_key** as 64 lowercase hex characters. Keep the signing key with the trusted native confirmation issuer.
-This package supplies the runtime verifier and API boundary. It does not provide a native confirmation UI or
-grant-minting endpoint.
+The runtime supplies the verifier and API boundary and has no grant-minting endpoint. The Windows desktop is a
+confirmation issuer: it keeps an Ed25519 key in the user's credential store, shows a native confirmation dialog
+and signs a **confirmed** grant. Its Plugins screen shows the two lines to install in **plugin-owner.toml**;
+restart the runtime after editing that file. It does not perform platform user verification, so **dangerous**
+actions are refused from the desktop.
 
 Read the runtime audience and plugin trust fingerprint from **GET /v1/plugins**. Submit an authenticated
 **POST /v1/plugins/PLUGIN/actions/ACTION** with **parameters** and **grant**. The grant contains a **claims** object

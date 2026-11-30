@@ -34,12 +34,56 @@ class SignedGrant(Contract):
     signature: str = Field(pattern=r"^[a-f0-9]{128}$")
 
 
+class TrustGrant(Contract):
+    """Owner confirmation for changing what may run: approving a candidate or lifting a pause."""
+
+    nonce: str = Field(pattern=r"^[a-f0-9]{32}$")
+    owner: Name
+    plugin: Name
+    operation: Literal["approve", "enable"]
+    trust: str = Field(pattern=r"^[a-f0-9]{64}$")
+    audience: str = Field(pattern=r"^[a-f0-9]{32}$")
+    issued_at: float
+    expires_at: float
+    verification: Literal["confirmed", "platform-user-verified"]
+
+
+class SignedTrustGrant(Contract):
+    claims: TrustGrant
+    signature: str = Field(pattern=r"^[a-f0-9]{128}$")
+
+
 class GrantError(ValueError):
     pass
 
 
 def grant_message(claims: Grant) -> bytes:
     return b"bitcadence.owner-grant/1\n" + canonical(claims.model_dump())
+
+
+def trust_message(claims: TrustGrant) -> bytes:
+    # A distinct prefix keeps a trust grant from ever verifying as an action grant, and the reverse.
+    return b"bitcadence.owner-trust/1\n" + canonical(claims.model_dump())
+
+
+def verify_trust_grant(data, *, key, owner, audience, plugin, operation, now) -> TrustGrant:
+    if key is None or owner is None:
+        raise GrantError("owner grant issuer is not configured")
+    try:
+        envelope = SignedTrustGrant.model_validate(data)
+        claims = envelope.claims
+        key.verify(bytes.fromhex(envelope.signature), trust_message(claims))
+    except (InvalidSignature, ValidationError, ValueError):
+        raise GrantError("invalid owner grant") from None
+    if (
+        claims.owner != owner
+        or claims.audience != audience
+        or claims.plugin != plugin
+        or claims.operation != operation
+        or not claims.issued_at <= now < claims.expires_at <= claims.issued_at + MAX_GRANT_SECONDS
+    ):
+        raise GrantError("owner grant does not match this operation or expired")
+    return claims
 
 
 def read_owner(path: Path) -> tuple[str | None, Ed25519PublicKey | None]:

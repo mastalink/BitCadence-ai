@@ -1,3 +1,4 @@
+import type { PluginClient } from "./plugins";
 import type { Approvals, Job, JobEvent } from "./types";
 
 export type FailureKind = "not_enrolled" | "signed_out" | "denied" | "unavailable" | "rejected" | "invalid";
@@ -27,6 +28,8 @@ export interface Transport {
   jobEvents(id: string): Promise<JobEvent[]>;
   /** Absent when this client may only read. The gateway remains the authority either way. */
   decide?(action: Decision, id: string, reason: string): Promise<void>;
+  /** Absent where there is no local runtime to ask. */
+  readonly plugins?: PluginClient;
   /** Returns a function that stops watching. */
   watch(watcher: Watcher): () => void;
 }

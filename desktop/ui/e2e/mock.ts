@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import { toEvent, toJob } from "../src/transport/wire";
+import type { Overview } from "../src/core/plugins";
 import type { Job, JobEvent } from "../src/core/types";
 
 const CSP = (
@@ -51,6 +52,10 @@ export type Mock = {
   gatewayError?: string;
   /** herdr is found on this computer. Without it the native side answers nothing about a cockpit. */
   herdr?: boolean;
+  plugins?: Overview;
+  pluginError?: string;
+  /** The owner answers no in the native dialog. */
+  declined?: boolean;
 };
 
 export type Win = Window & {
@@ -61,6 +66,7 @@ export type Win = Window & {
   violations: string[];
   board: ReturnType<typeof sample>;
   socketDown: boolean;
+  plugins: Overview;
 };
 
 export async function open(page: Page, hash = "", mock: Mock = {}) {
@@ -78,10 +84,11 @@ export async function open(page: Page, hash = "", mock: Mock = {}) {
     win.violations = [];
     win.board = mock.data ?? { jobs: [], events: [] };
     win.socketDown = mock.socketDown ?? false;
+    win.plugins = mock.plugins ?? { plugins: [], owner: null };
     document.addEventListener("securitypolicyviolation", (event) => win.violations.push(event.violatedDirective));
     win.isTauri = true;
     win.__TAURI_INTERNALS__ = {
-      invoke: async (cmd: string, args: { enabled?: boolean; jobId?: string; session?: number }) => {
+      invoke: async (cmd: string, args: { enabled?: boolean; jobId?: string; plugin?: string; session?: number }) => {
         win.calls.push([cmd, args]);
         if (mock.herdr && cmd.startsWith("cockpit_")) {
           if (cmd === "cockpit_status") return { available: true, session: "example" };
@@ -121,6 +128,29 @@ export async function open(page: Page, hash = "", mock: Mock = {}) {
           if (cmd === "gateway_events") return win.board.events;
           if (cmd === "gateway_job_events") return win.board.events.filter((event) => event.job_id === args.jobId);
         }
+        if (cmd === "plugin_list") {
+          if (mock.pluginError) throw mock.pluginError;
+          return win.plugins;
+        }
+        if (cmd === "plugin_pause") {
+          for (const plugin of win.plugins.plugins) {
+            if (plugin.id === args.plugin) Object.assign(plugin, { state: "paused", paused_by_owner: true });
+          }
+          return null;
+        }
+        if (cmd === "plugin_approve" || cmd === "plugin_enable") {
+          if (mock.declined) return { confirmed: false, run: null };
+          for (const plugin of win.plugins.plugins) {
+            if (plugin.id !== args.plugin) continue;
+            const trust = plugin.candidate?.trust ?? plugin.trust;
+            Object.assign(plugin, { state: "ready", paused_by_owner: false, trust, candidate: null });
+          }
+          return { confirmed: true, run: null };
+        }
+        if (cmd === "plugin_run_action") {
+          return mock.declined ? { confirmed: false, run: null } : { confirmed: true, run: "0".repeat(32) };
+        }
+        if (cmd === "plugin_action_result") return { plugin: "example-hello", action: "greet", outcome: "ok" };
         if (cmd === "integration_status") return { ...system };
         if (cmd === "set_link_handler") system.links = args.enabled === true;
         if (cmd === "set_native_notifications") system.notifications = args.enabled === true;

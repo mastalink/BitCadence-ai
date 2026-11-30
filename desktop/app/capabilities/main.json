@@ -1,6 +1,6 @@
 {
   "identifier": "desktop-main",
-  "description": "Allows the main webview to report paint, read typed status and board data, and use the typed shell commands.",
+  "description": "Allows the main webview to report paint, read typed status, board and plugin data, request plugin operations, and use the typed shell commands.",
   "webviews": ["main"],
   "permissions": [
     "allow-report-first-paint",
@@ -13,6 +13,12 @@
     "allow-gateway-events",
     "allow-gateway-job-events",
     "allow-gateway-next-event",
+    "allow-plugin-list",
+    "allow-plugin-pause",
+    "allow-plugin-approve",
+    "allow-plugin-enable",
+    "allow-plugin-run-action",
+    "allow-plugin-action-result",
     "allow-next-navigation",
     "allow-notify",
     "allow-integration-status",

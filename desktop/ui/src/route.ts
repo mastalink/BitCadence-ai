@@ -1,4 +1,4 @@
-export const PAGES = ["now", "jobs", "approvals", "activity", "machine", "cockpit", "settings"] as const;
+export const PAGES = ["now", "jobs", "approvals", "activity", "plugins", "machine", "cockpit", "settings"] as const;
 export type Page = (typeof PAGES)[number];
 export type Route = { page: Page; jobId: string | null };
 
