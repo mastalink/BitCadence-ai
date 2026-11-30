@@ -12,6 +12,7 @@ export const PAGE_TITLES: Record<Page, string> = {
   activity: "Activity",
   plugins: "Plugins",
   machine: "Machine",
+  cockpit: "Cockpit",
   settings: "Settings",
 };
 
@@ -67,6 +68,7 @@ export const COPY: Record<Tone, Copy> = {
       activity: "What happened, in order.",
       plugins: "Add-ons on this computer, and what they may run.",
       machine: "What’s running on this computer and what the job board sees.",
+      cockpit: "Watch and run the terminal programs on this computer.",
       settings: "How this app looks and behaves.",
     },
     status: {
@@ -90,6 +92,7 @@ export const COPY: Record<Tone, Copy> = {
       activity: "Gateway events and audit history.",
       plugins: "Runtime plugins: trust review, pause, views and actions.",
       machine: "Local runtime, worker presence, logs and inventory.",
+      cockpit: "The herdr session: terminal, panes and one-off jobs.",
       settings: "Appearance, wording and per-user OS integration.",
     },
     status: {

@@ -23,6 +23,15 @@ fn main() {
             "set_link_handler",
             "set_native_notifications",
             "set_close_to_tray",
+            "cockpit_status",
+            "cockpit_panes",
+            "cockpit_pane_read",
+            "cockpit_run_job",
+            "cockpit_terminal_open",
+            "cockpit_terminal_read",
+            "cockpit_terminal_write",
+            "cockpit_terminal_resize",
+            "cockpit_terminal_close",
         ]),
     ))
     .expect("validate desktop configuration");

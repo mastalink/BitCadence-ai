@@ -29,6 +29,7 @@ pub enum Page {
     Approvals,
     Activity,
     Machine,
+    Cockpit,
     Settings,
 }
 
@@ -40,6 +41,7 @@ impl Page {
             "approvals" => Some(Self::Approvals),
             "activity" => Some(Self::Activity),
             "machine" => Some(Self::Machine),
+            "cockpit" => Some(Self::Cockpit),
             "settings" => Some(Self::Settings),
             _ => None,
         }

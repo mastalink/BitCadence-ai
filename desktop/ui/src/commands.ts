@@ -27,7 +27,7 @@ export const jobCommands = (jobs: { id: string; title: string }[]): Command[] =>
     action: { type: "job", id },
   }));
 
-/** `notifications` is false where nothing raises them (the web build). */
+/** `notifications` is false where nothing raises them (the web build). `pages` are the screens on offer. */
 export function commandsFor(prefs: Prefs, notifications = true, pages: readonly Page[] = PAGES): Command[] {
   const go: Command[] = pages.map((page) => ({
     id: `go-${page}`,

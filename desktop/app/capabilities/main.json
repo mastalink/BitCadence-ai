@@ -24,6 +24,15 @@
     "allow-integration-status",
     "allow-set-link-handler",
     "allow-set-native-notifications",
-    "allow-set-close-to-tray"
+    "allow-set-close-to-tray",
+    "allow-cockpit-status",
+    "allow-cockpit-panes",
+    "allow-cockpit-pane-read",
+    "allow-cockpit-run-job",
+    "allow-cockpit-terminal-open",
+    "allow-cockpit-terminal-read",
+    "allow-cockpit-terminal-write",
+    "allow-cockpit-terminal-resize",
+    "allow-cockpit-terminal-close"
   ]
 }

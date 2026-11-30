@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![deny(unsafe_code)]
 
+mod cockpit;
 mod confirm;
 mod inventory;
 mod machine;
@@ -142,7 +143,14 @@ fn main() {
         .manage(self_test.then_some(SelfTest { started }))
         .manage(shell::Navigation::default())
         .manage(shell::CloseToTray::default())
+        .manage(cockpit::Cockpit::default())
         .on_window_event(shell::on_window_event)
+        // A reloaded page has lost its terminal, so the client it opened must not live on.
+        .on_page_load(|webview, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Started {
+                webview.state::<cockpit::Cockpit>().close_all();
+            }
+        })
         .setup(move |app| {
             if let Some(route) = launch_route {
                 app.state::<shell::Navigation>().push(route);
@@ -198,7 +206,16 @@ fn main() {
             shell::integration_status,
             shell::set_link_handler,
             shell::set_native_notifications,
-            shell::set_close_to_tray
+            shell::set_close_to_tray,
+            cockpit::cockpit_status,
+            cockpit::cockpit_panes,
+            cockpit::cockpit_pane_read,
+            cockpit::cockpit_run_job,
+            cockpit::cockpit_terminal_open,
+            cockpit::cockpit_terminal_read,
+            cockpit::cockpit_terminal_write,
+            cockpit::cockpit_terminal_resize,
+            cockpit::cockpit_terminal_close
         ])
         .run(tauri::generate_context!());
     if let Err(error) = result {

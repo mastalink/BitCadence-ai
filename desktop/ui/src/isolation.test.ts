@@ -103,6 +103,47 @@ test("a job history read takes exactly one canonical job id", () => {
   }
 });
 
+test("isolation allows only the typed cockpit requests", () => {
+  const validate = loadIsolation();
+  const valid: [string, object][] = [
+    ["cockpit_status", {}],
+    ["cockpit_panes", {}],
+    ["cockpit_pane_read", { paneId: "w1:p2" }],
+    ["cockpit_run_job", { label: "example job-1", command: "python example.py --all" }],
+    ["cockpit_terminal_open", { columns: 80, rows: 24 }],
+    ["cockpit_terminal_read", { session: 1 }],
+    ["cockpit_terminal_write", { session: 1, data: "\u0003" }],
+    ["cockpit_terminal_resize", { session: 1, columns: 500, rows: 300 }],
+    ["cockpit_terminal_close", { session: 1 }],
+  ];
+  for (const [cmd, payload] of valid) {
+    const request = { cmd, payload };
+    expect(validate(request), cmd).toBe(request);
+    expect(() => validate({ cmd, payload: { ...payload, path: "x" } }), cmd).toThrow("Desktop IPC request denied");
+    expect(() => validate({ cmd, payload: [payload] }), cmd).toThrow("Desktop IPC request denied");
+  }
+  const invalid: [string, object][] = [
+    ["cockpit_pane_read", { paneId: "--lines" }],
+    ["cockpit_pane_read", { paneId: "a b" }],
+    ["cockpit_run_job", { label: "-x", command: "example" }],
+    ["cockpit_run_job", { label: "example", command: "one\ntwo" }],
+    ["cockpit_run_job", { label: "example", command: "one\u202etwo" }],
+    ["cockpit_run_job", { label: "example", command: "a".repeat(1025) }],
+    ["cockpit_run_job", { label: "example", command: ["example"] }],
+    ["cockpit_terminal_open", { columns: 0, rows: 24 }],
+    ["cockpit_terminal_open", { columns: 80.5, rows: 24 }],
+    ["cockpit_terminal_read", { session: "1" }],
+    ["cockpit_terminal_write", { session: 1, data: "" }],
+    ["cockpit_terminal_write", { session: 1, data: "a".repeat(8193) }],
+    ["cockpit_terminal_resize", { session: 1, columns: 80, rows: 301 }],
+    ["cockpit_terminal_close", {}],
+    ["cockpit_spawn", {}],
+  ];
+  for (const [cmd, payload] of invalid) {
+    expect(() => validate({ cmd, payload }), `${cmd} ${JSON.stringify(payload)}`).toThrow("Desktop IPC request denied");
+  }
+});
+
 test("plugin requests take only canonical names, fingerprints and plain parameters", () => {
   const validate = loadIsolation();
   const trust = "a".repeat(64);

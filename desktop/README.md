@@ -16,7 +16,7 @@ Now, Jobs, Approvals and Activity are one UI with two transports (`ui/src/core/t
 
 When the push channel is down, both read every 4 s and say so on screen. The job list covers the 500 most recent jobs; the approval queue is read separately.
 
-[Machine](#machine) is desktop only; the web build says so.
+[Machine](#machine) is desktop only; the web build says so. [Cockpit](#cockpit) is desktop only and appears only when herdr is found.
 
 `pnpm build:web` writes the web build to `src/mco/static/app/`, which is committed and shipped as package data. Rebuild and commit it with any UI change; CI fails when it is stale. `/console` is a separate, unchanged page.
 
@@ -27,7 +27,7 @@ When the push channel is down, both read every 4 s and say so on screen. The job
 * **Command palette:** Ctrl+K, or the Commands button.
 * **Notifications:** runtime changes are listed in the app. Windows notifications are off until turned on in Settings, and show only when the window is not in front. Their text is fixed in native code.
 * **Tray:** open, jump to Approvals or Settings, or quit the desktop. Quitting never stops the runtime. Closing the window exits unless **Keep running in the tray when closed** is on. A second launch shows the running window.
-* **Deep links:** `bitcadence://open/<now|jobs|approvals|activity|machine|settings>`, `bitcadence://jobs/<job id>` and `bitcadence://approvals/<job id>`. A link only selects a screen. Turn on link handling in Settings.
+* **Deep links:** `bitcadence://open/<now|jobs|approvals|activity|machine|cockpit|settings>`, `bitcadence://jobs/<job id>` and `bitcadence://approvals/<job id>`. A link only selects a screen. Turn on link handling in Settings.
 
 Both Windows registrations are per user (`HKCU`) and are removed by turning the option off:
 `Software\Classes\bitcadence` and `Software\Classes\AppUserModelId\org.bitcadence.desktop`. Turn them off before removing the app.
@@ -98,6 +98,36 @@ endpoint = "https://node.example"
 
 [nodes.capabilities]
 worker = true
+```
+
+## Cockpit
+
+An optional view of the [herdr](https://github.com/herdrdev/herdr) session described in
+[ADR 0003](../docs/adr/0003-herdr-cockpit.md). The desktop looks for herdr in `BITCADENCE_HERDR`, then the `herdr` key of
+`~/.mco/cockpit.toml`, then PATH; there is no built-in location. Relative paths are ignored. A pinned path that is
+missing, or a configuration that cannot be read, hides the tab, with no fallback to another herdr. The check runs at
+start and when the window regains focus.
+
+* **Terminal:** `herdr --session <name>` in a Windows pseudo console, drawn with xterm.js. The desktop first starts
+  the headless herdr server, hidden, if it is not running. Leaving the screen ends the client within two seconds; the
+  server and its panes keep running. A window kept in the tray has not left the screen. Ctrl+Shift+M moves the
+  keyboard from the terminal to the pane list.
+* **Panes:** the pane list, and the last 200 lines of one pane. Reading never starts a server.
+* **Run a job:** a labelled pane in the `jobs` workspace, as `bitcadence cockpit run` does it. A label in use is
+  refused. Windows asks for confirmation, showing the whole command.
+
+A terminal is full command access as the signed-in user, so while this screen is open the webview can send
+keystrokes without a further prompt. The content security policy, the isolation hook and the lack of remote content
+are what protect it; the confirmation covers only **Run a job**. The webview never receives herdr's path.
+xterm.js creates inline style elements, which the policy refuses, so their rules are applied through constructed
+style sheets (`ui/src/screens/xterm.ts`); the policy is unchanged. Recheck that file when upgrading xterm.js.
+
+Tests use a stand-in executable (`crates/bcd-cockpit/examples/fake-herdr.rs`), not herdr itself. After a release
+build, from `desktop/`, in an interactive session with no other BitCadence Desktop running:
+
+```powershell
+cargo build --release --locked -p bcd-cockpit --example fake-herdr
+python tests/smoke_cockpit.py target/release/bitcadence-desktop.exe target/release/examples/fake-herdr.exe
 ```
 
 ## Build and verify

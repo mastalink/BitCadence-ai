@@ -1,9 +1,13 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { lazy } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { applyStoredTheme } from "./prefs";
 import { desktopTransport } from "./transport/desktop";
 import "./style.css";
+
+// Loaded only when the screen opens; the web build never includes it.
+const Cockpit = lazy(() => import("./screens/Cockpit"));
 
 applyStoredTheme();
 
@@ -30,4 +34,4 @@ if (isTauri() && PerformanceObserver.supportedEntryTypes.includes("paint")) {
   observer.observe({ type: "paint", buffered: true });
 }
 
-createRoot(document.getElementById("root")!).render(<App transport={desktopTransport} />);
+createRoot(document.getElementById("root")!).render(<App transport={desktopTransport} cockpit={Cockpit} />);
