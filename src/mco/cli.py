@@ -346,14 +346,13 @@ def create_app() -> FastAPI:
     async def dashboard() -> str:
         return DASHBOARD_HTML
 
-    # BitCadence Console (full control-plane GUI; auth via API bearer token)
+    # Keep the previous console available for one release.
     from mco.console import get_console_html
 
-    @app_server.get("/console", response_class=HTMLResponse, include_in_schema=False)
-    async def console_ui() -> str:
+    @app_server.get("/console-legacy", response_class=HTMLResponse, include_in_schema=False)
+    async def console_legacy() -> str:
         return get_console_html()
 
-    # The web build of the desktop UI. /console above stays the supported console until it is retired.
     from mco.web_app import mount_web_app
     mount_web_app(app_server)
 

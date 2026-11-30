@@ -21,7 +21,7 @@ function savedView(): View {
   }
 }
 
-export function Jobs({ board, tone }: ScreenProps) {
+export function Jobs({ board, tone, transport }: ScreenProps) {
   const { jobs, loaded } = useBoard(board);
   const [view, setView] = useState(savedView);
   const [limit, setLimit] = useState(PAGE);
@@ -41,6 +41,7 @@ export function Jobs({ board, tone }: ScreenProps) {
   const found = selectJobs(jobs, view);
   return (
     <>
+      {transport.kind === "web" && <p><a className="back" href="/console-legacy">Create a job in the legacy console</a></p>}
       <div className="toolbar">
         <label className="field">
           Search jobs

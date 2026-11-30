@@ -5,6 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { GatewayFailure, type FailureKind, type Transport, type Watcher } from "../core/transport";
 import type { ActionResult, Outcome, Overview, PluginClient } from "../core/plugins";
 import type { Approvals, Job, JobEvent } from "../core/types";
+import type { Calendar, Helpers, Portfolio, Schedules } from "../core/workspace";
 
 const RETRY_MS = 4_000;
 const SPACING_MS = 500;
@@ -73,5 +74,11 @@ export const desktopTransport: Transport = {
   approvals: () => call<Approvals>("gateway_approvals"),
   events: () => call<JobEvent[]>("gateway_events"),
   jobEvents: (id) => call<JobEvent[]>("gateway_job_events", { jobId: id }),
+  workspace: {
+    portfolio: () => call<Portfolio>("gateway_portfolio"),
+    helpers: () => call<Helpers>("gateway_helpers"),
+    schedules: () => call<Schedules>("gateway_schedules"),
+    calendar: () => call<Calendar>("gateway_schedule_calendar"),
+  },
   watch,
 };

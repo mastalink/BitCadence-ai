@@ -5,6 +5,7 @@ mod credentials;
 mod project;
 #[cfg(test)]
 mod tests;
+pub mod workspace;
 
 use std::time::Duration;
 
@@ -27,6 +28,10 @@ const JOBS: &str = "/api/jobs";
 const AGENTS: &str = "/api/agents";
 const APPROVALS: &str = "/api/jobs/approval-view";
 const EVENTS: &str = "/api/events";
+const PORTFOLIO: &str = "/api/portfolio";
+const HELPERS: &str = "/api/helpers";
+const SCHEDULES: &str = "/api/schedules";
+const SCHEDULE_CALENDAR: &str = "/api/schedules/calendar";
 const JOB_LIMIT: &str = "500";
 const EVENT_LIMIT: &str = "200";
 const BROADCAST: &str = "/ws/broadcast";
@@ -56,10 +61,21 @@ pub enum GatewayEvent {
     Idle,
 }
 
-/// The whole gateway surface of the desktop: five reads and one push channel. Nothing writes.
+/// The desktop gateway surface is limited to fixed reads and one push channel.
 fn allowed(method: &str, raw_path: &str) -> bool {
     match method {
-        "GET" => matches!(raw_path, JOBS | AGENTS | APPROVALS | EVENTS) || is_job_events(raw_path),
+        "GET" => {
+            matches!(
+                raw_path,
+                JOBS | AGENTS
+                    | APPROVALS
+                    | EVENTS
+                    | PORTFOLIO
+                    | HELPERS
+                    | SCHEDULES
+                    | SCHEDULE_CALENDAR
+            ) || is_job_events(raw_path)
+        }
         "WS" => raw_path == BROADCAST,
         _ => false,
     }
@@ -169,6 +185,34 @@ impl Gateway {
     pub async fn presence(&self) -> Result<Vec<AgentPresence>, GatewayError> {
         let credential = credentials::read()?;
         self.get(&credential, AGENTS, &[]).await
+    }
+
+    pub async fn portfolio(&self) -> Result<workspace::Portfolio, GatewayError> {
+        self.workspace_read(PORTFOLIO).await
+    }
+
+    pub async fn helpers(&self) -> Result<workspace::Helpers, GatewayError> {
+        self.workspace_read(HELPERS).await
+    }
+
+    pub async fn schedules(&self) -> Result<workspace::Schedules, GatewayError> {
+        self.workspace_read(SCHEDULES).await
+    }
+
+    pub async fn schedule_calendar(&self) -> Result<workspace::Calendar, GatewayError> {
+        self.workspace_read(SCHEDULE_CALENDAR).await
+    }
+
+    async fn workspace_read<T: DeserializeOwned>(&self, path: &str) -> Result<T, GatewayError> {
+        let credential = credentials::read()?;
+        let mut value: Value = self.get(&credential, path, &[]).await?;
+        workspace::redact(
+            &mut value,
+            &Scrub {
+                secret: &credential.token,
+            },
+        );
+        serde_json::from_value(value).map_err(|_| GatewayError::InvalidResponse)
     }
 
     async fn jobs_with(&self, credential: &Credential) -> Result<Vec<Job>, GatewayError> {

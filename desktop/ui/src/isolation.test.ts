@@ -59,6 +59,7 @@ test("isolation allows only argument-free native reads", () => {
   const validate = loadIsolation();
   const reads = [
     "runtime_status", "gateway_jobs", "gateway_approvals", "gateway_events", "gateway_next_event",
+    "gateway_portfolio", "gateway_helpers", "gateway_schedules", "gateway_schedule_calendar",
     "next_navigation", "integration_status", "plugin_list",
   ];
   for (const cmd of reads) {

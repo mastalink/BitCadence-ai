@@ -1,4 +1,4 @@
-"""The gateway serves the committed web build at /app and leaves /console alone (R1-04)."""
+"""The gateway serves the shared web build and the one-release rollback console."""
 
 import re
 from pathlib import Path
@@ -83,8 +83,17 @@ def test_the_web_build_is_package_data():
     assert '"static/app/*.html"' in pyproject and '"static/app/assets/*"' in pyproject
 
 
-def test_console_is_unchanged_and_still_served(client):
-    response = client.get("/console")
+@pytest.mark.parametrize("path", ["/console", "/console/"])
+def test_console_serves_the_web_build(client, path):
+    response = client.get(path, follow_redirects=False)
+    assert response.status_code == 200
+    assert response.content == (WEB_ROOT / "index.html").read_bytes()
+    assert response.headers["content-security-policy"] == HEADERS["Content-Security-Policy"]
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_legacy_console_is_unchanged_and_still_served(client):
+    response = client.get("/console-legacy")
     assert response.status_code == 200
     assert response.text == (STATIC / "console.html").read_text(encoding="utf-8")
     assert "content-security-policy" not in response.headers

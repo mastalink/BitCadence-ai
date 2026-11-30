@@ -20,6 +20,7 @@ import { JobDetail } from "./screens/JobDetail";
 import { Jobs } from "./screens/Jobs";
 import { Now } from "./screens/Now";
 import { Plugins } from "./screens/Plugins";
+import { HelpersScreen, PortfolioScreen, SchedulesScreen } from "./screens/Workspace";
 import { Problem, useBoard } from "./screens/shared";
 import type { WebSession } from "./transport/web";
 
@@ -160,6 +161,7 @@ export function App({ transport, session, cockpit: CockpitScreen }: AppProps) {
 
   const [prefs, changePrefs] = usePrefs();
   const requested = useRoute();
+  const workspace = transport.workspace;
   const cockpit = useCockpit(Boolean(CockpitScreen));
   // The web build has no local runtime, so it has no Plugins screen. Without herdr there is no Cockpit.
   // A link to a screen that does not exist shows "now".
@@ -169,6 +171,7 @@ export function App({ transport, session, cockpit: CockpitScreen }: AppProps) {
   const pages = PAGES.filter(
     (page) => (page !== "plugins" || transport.plugins) && (page !== "cockpit" || cockpit === true),
   );
+  const [workspaceRevision, setWorkspaceRevision] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [notices, setNotices] = useState<Notice[]>([]);
@@ -232,10 +235,12 @@ export function App({ transport, session, cockpit: CockpitScreen }: AppProps) {
     else if (action.type === "refresh") {
       void board.refresh();
       void plugins.refresh();
+      setWorkspaceRevision((value) => value + 1);
     }
     else openPanel();
   };
   const screen = { board, transport, tone: prefs.tone };
+  const reports = workspace && { workspace, transport, tone: prefs.tone };
 
   return (
     <div className="app">
@@ -294,11 +299,20 @@ export function App({ transport, session, cockpit: CockpitScreen }: AppProps) {
           </section>
         )}
         {route.page === "settings" ? (
-          <Settings
-            prefs={prefs}
-            onChange={changePrefs}
-            connection={session && <WebConnection session={session} onChange={board.restart} />}
-          />
+          <>
+            <Settings
+              prefs={prefs}
+              onChange={changePrefs}
+              connection={session && <WebConnection session={session} onChange={board.restart} />}
+            />
+            {web && <p><a className="back" href="/console-legacy">Open the legacy console</a></p>}
+          </>
+        ) : route.page === "portfolio" && reports ? (
+          <PortfolioScreen key={workspaceRevision} {...reports} />
+        ) : route.page === "helpers" && reports ? (
+          <HelpersScreen key={workspaceRevision} {...reports} />
+        ) : route.page === "schedules" && reports ? (
+          <SchedulesScreen key={workspaceRevision} {...reports} />
         ) : route.page === "plugins" ? (
           <Plugins store={plugins} />
         ) : route.page === "machine" ? (

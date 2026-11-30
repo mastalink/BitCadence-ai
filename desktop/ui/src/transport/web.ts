@@ -1,9 +1,10 @@
-// Same-origin transport for the web build served by the gateway at /app. It signs in the way the console does:
+// Same-origin transport for the web build served by the gateway at /console. It signs in the way the console does:
 // the gateway's session cookie, or the access token this browser already saved for this gateway.
 import { GatewayFailure, type FailureKind, type Transport, type Watcher } from "../core/transport";
 import { toEvent, toJob } from "./wire";
+import * as workspace from "./workspace";
 
-/** Shared with /console, so signing in once covers both. */
+/** Shared with the legacy console, so signing in once covers both. */
 export const CONNECTION_KEY = "bitcadence_conn";
 export const JOB_LIMIT = 500;
 export const EVENT_LIMIT = 200;
@@ -31,7 +32,8 @@ export function webTransport(options: Options = {}) {
   /** A token saved for another gateway is never sent to this one. */
   function token(): string {
     try {
-      const saved = JSON.parse(store().getItem(CONNECTION_KEY) ?? "null") as { url?: string; token?: string } | null;
+      const savedValue = store().getItem(CONNECTION_KEY) || store().getItem("baton_conn");
+      const saved = JSON.parse(savedValue ?? "null") as { url?: string; token?: string } | null;
       const url = (saved?.url ?? "").replace(/\/+$/, "");
       return saved && (!url || url === origin) && typeof saved.token === "string" ? saved.token : "";
     } catch {
@@ -156,6 +158,12 @@ export function webTransport(options: Options = {}) {
     decide: async (action, id, reason) => {
       const body = action === "approve" || action === "retry" ? {} : { reason };
       await api(`/api/jobs/${segment(id)}/${action}`, body);
+    },
+    workspace: {
+      portfolio: async () => workspace.portfolio(await api("/api/portfolio")),
+      helpers: async () => workspace.helpers(await api("/api/helpers")),
+      schedules: async () => workspace.schedules(await api("/api/schedules")),
+      calendar: async () => workspace.calendar(await api("/api/schedules/calendar")),
     },
     watch,
   };

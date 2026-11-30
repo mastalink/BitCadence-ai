@@ -4,13 +4,13 @@ The Tauri 2 desktop is a Windows client built from a local React app. Native IPC
 
 ## Screens
 
-Now, Jobs, Approvals and Activity are one UI with two transports (`ui/src/core/transport.ts`):
+Now, Jobs, Approvals, Activity, Portfolio, Helpers and Schedules are one UI with two transports (`ui/src/core/transport.ts`):
 
-| | Desktop | Web (`/app`) |
+| | Desktop | Web (`/console`) |
 | --- | --- | --- |
 | Entry point | `ui/src/main.tsx` | `ui/src/main.web.tsx` |
 | Reads | Native IPC through the `bcd-gateway` allowlist | Same-origin HTTP |
-| Sign-in | Credential held natively; never in the webview | Gateway session cookie, or the access token saved for this gateway (shared with `/console`) |
+| Sign-in | Credential held natively; never in the webview | Gateway session cookie, or the access token saved for this gateway (shared with `/console-legacy`) |
 | Decisions | None: the identity is read-only | Approve, reject, retry and cancel, checked by the gateway |
 | Updates | Gateway events; read every 10 s while connected | WebSocket; read every 30 s while connected |
 
@@ -18,7 +18,9 @@ When the push channel is down, both read every 4 s and say so on screen. The job
 
 [Machine](#machine) is desktop only; the web build says so. [Cockpit](#cockpit) is desktop only and appears only when herdr is found.
 
-`pnpm build:web` writes the web build to `src/mco/static/app/`, which is committed and shipped as package data. Rebuild and commit it with any UI change; CI fails when it is stale. `/console` is a separate, unchanged page.
+`pnpm build:web` writes the web build to `src/mco/static/app/`, which is committed and shipped as package data. Rebuild and commit it with any UI change; CI fails when it is stale. The gateway serves it at `/console` and keeps `/app/` as a compatible alias. The previous Babel console remains at `/console-legacy` for one release. Opening that URL on the same gateway is the rollback and needs no configuration change.
+
+Portfolio shows project milestones, flow flags and queue totals. Helpers shows health and reported problems. Schedules shows the schedule list and the gateway's seven-day forecast. These views read on entry and offer manual refresh. The previous web console still provides job creation and advanced job controls, Score Live and Governance, Ask, Connect an AI, administration, Helper add/repair, schedule editing and calendar navigation, Drumline and Agent Exchange, and gateway settings and connectors.
 
 ## Shell
 

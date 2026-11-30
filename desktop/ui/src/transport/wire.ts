@@ -17,6 +17,8 @@ function text(...values: unknown[]): string {
   return Array.from(found.replace(TOKEN, "[redacted]")).slice(0, MAX_TEXT).join("");
 }
 
+export { text as gatewayText };
+
 const whole = (value: unknown, fallback: number) => (Number.isSafeInteger(value) ? (value as number) : fallback);
 
 export function toJob(value: unknown): Job {

@@ -1,3 +1,4 @@
+import type { Workspace } from "./workspace";
 import type { PluginClient } from "./plugins";
 import type { Approvals, Job, JobEvent } from "./types";
 
@@ -30,6 +31,7 @@ export interface Transport {
   decide?(action: Decision, id: string, reason: string): Promise<void>;
   /** Absent where there is no local runtime to ask. */
   readonly plugins?: PluginClient;
+  readonly workspace?: Workspace;
   /** Returns a function that stops watching. */
   watch(watcher: Watcher): () => void;
 }

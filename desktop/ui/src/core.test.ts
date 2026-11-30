@@ -218,14 +218,17 @@ test("a saved token is sent only to the gateway it was saved for", async () => {
     sent.push(init);
     return new Response("[]", { status: 200 });
   }) as typeof fetch;
-  const at = async (url: string) => {
-    const store = memory({ url, token: "t1" });
+  const at = async (url: string, key = CONNECTION_KEY) => {
+    const store = memory();
+    store.setItem(key, JSON.stringify({ url, token: "t1" }));
     await webTransport({ origin: "https://gateway.example", store, fetch: respond }).transport.jobs();
     return (sent.at(-1)!.headers as Record<string, string>).Authorization;
   };
   expect(await at("https://gateway.example/")).toBe("Bearer t1");
   expect(await at("")).toBe("Bearer t1");
   expect(await at("https://other.example")).toBeUndefined();
+  expect(await at("https://gateway.example", "baton_conn")).toBe("Bearer t1");
+  expect(await at("https://other.example", "baton_conn")).toBeUndefined();
   expect(sent.at(-1)!.redirect).toBe("error");
   expect(sent.at(-1)!.credentials).toBe("same-origin");
 });

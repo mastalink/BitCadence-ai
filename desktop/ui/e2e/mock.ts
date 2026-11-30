@@ -126,6 +126,32 @@ export async function open(page: Page, hash = "", mock: Mock = {}) {
             return { jobs: win.board.jobs.filter((job) => job.status === "needs_approval"), truncated: false };
           }
           if (cmd === "gateway_events") return win.board.events;
+          if (cmd === "gateway_portfolio") return {
+            configured: true,
+            warning: null,
+            projects: [{
+              id: "example", name: "Example project", health: "green",
+              done_definition: "Publish the example.",
+              milestones: [{ title: "Review the draft", status: "next" }],
+              recent_jobs: win.board.jobs.slice(0, 1).map(({ id, title }) => ({ id, title })),
+            }],
+            flags: [],
+            queues: { cpu: { running: [], pending: [] }, gpu: { available: false, running: null, queued: null } },
+          };
+          if (cmd === "gateway_helpers") return {
+            helpers: [{ id: "example-worker", name: "Example worker", role: "writer", word: "Ready",
+              doing: "Waiting for work.", last_heard: "just now" }],
+            problems: [],
+          };
+          if (cmd === "gateway_schedules") return {
+            schedules: [{ id: "weekly-report", name: "Weekly report", when: "Every Monday", next: "Tomorrow", on: true }],
+            timezone: "UTC", problem: "",
+          };
+          if (cmd === "gateway_schedule_calendar") return {
+            start: "2026-01-05", days: 7, truncated: false,
+            occurrences: [{ id: "weekly-report", name: "Weekly report", at: "2026-01-05T08:00:00Z",
+              timezone: "UTC", utc_date: "2026-01-05" }],
+          };
           if (cmd === "gateway_job_events") return win.board.events.filter((event) => event.job_id === args.jobId);
         }
         if (cmd === "plugin_list") {

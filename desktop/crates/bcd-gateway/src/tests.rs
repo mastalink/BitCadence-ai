@@ -11,6 +11,10 @@ fn route_gate_rejects_method_path_and_noncanonical_variants() {
     for path in [
         "/api/jobs/approval-view",
         "/api/events",
+        "/api/portfolio",
+        "/api/helpers",
+        "/api/schedules",
+        "/api/schedules/calendar",
         "/api/jobs/0f8fad5b-d9cb-469f-a165-70867728950e/events",
     ] {
         assert!(endpoint("https://gateway.example", "GET", path).is_ok());
@@ -22,6 +26,11 @@ fn route_gate_rejects_method_path_and_noncanonical_variants() {
     for (method, path) in [
         ("POST", "/api/jobs"),
         ("POST", "/api/agents"),
+        ("POST", "/api/helpers/fix"),
+        ("GET", "/api/helpers/"),
+        ("GET", "/api/portfolio/flags"),
+        ("GET", "/api/schedules/calendar?days=1"),
+        ("POST", "/api/schedules/example/enabled"),
         ("GET", "/api/agents/primary-worker"),
         ("get", "/api/jobs"),
         ("HEAD", "/api/jobs"),
@@ -219,4 +228,30 @@ async fn a_renderer_job_id_cannot_change_the_path() {
             Some(GatewayError::Denied)
         );
     }
+}
+
+#[test]
+fn workspace_reads_redact_strings_and_omit_unlisted_fields() {
+    let mut response = serde_json::json!({
+        "helpers": [{
+            "id": "example-worker",
+            "name": "Example worker",
+            "role": "writer",
+            "word": "Ready",
+            "doing": "test-credential and mco_tok_example",
+            "last_heard": "just now",
+            "unlisted": "private field"
+        }],
+        "problems": []
+    });
+    workspace::redact(
+        &mut response,
+        &Scrub {
+            secret: "test-credential",
+        },
+    );
+    let projection: workspace::Helpers = serde_json::from_value(response).unwrap();
+    assert_eq!(projection.helpers[0].doing, "[redacted] and [redacted]");
+    let projected = serde_json::to_value(projection).unwrap();
+    assert!(projected["helpers"][0].get("unlisted").is_none());
 }

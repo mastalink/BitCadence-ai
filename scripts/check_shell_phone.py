@@ -37,11 +37,11 @@ def main():
                     blocked.append({'method':request.method,'url':request.url});route.abort()
                 else:route.continue_()
             context.route('**/*',guard)
-            context.route(base+'/console',lambda r:r.fulfill(status=200,content_type='text/html',body=temporary.read_text(encoding='utf-8')))
+            context.route(base+'/console-legacy',lambda r:r.fulfill(status=200,content_type='text/html',body=temporary.read_text(encoding='utf-8')))
             context.route(base+'/api/portfolio',lambda r:r.fulfill(json=snapshot))
             context.add_init_script('localStorage.setItem("bitcadence_conn",'+json.dumps(json.dumps({'url':base,'token':fixture.TOKEN}))+');')
             page=context.new_page();page.on('pageerror',lambda error:errors.append(str(error)))
-            page.goto(base+'/console');page.wait_for_function("window.BitCadenceStore.mode()==='live'")
+            page.goto(base+'/console-legacy');page.wait_for_function("window.BitCadenceStore.mode()==='live'")
             for button in page.get_by_role('button',name=__import__('re').compile('^Dismiss ')).all():button.click()
             def nav(name):
                 menu=page.get_by_role('button',name='Menu',exact=True)

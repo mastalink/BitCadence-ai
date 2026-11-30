@@ -29,7 +29,7 @@ def main():
                 else:route.continue_()
             context.route('**/*',guard)
             page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
-            page.goto(base+'/console');page.get_by_role('button',name='Connect to server',exact=True).click()
+            page.goto(base+'/console-legacy');page.get_by_role('button',name='Connect to server',exact=True).click()
             main=page.locator('main')
             main.locator('input').first.fill(base)
             main.locator('input[type=password]').first.fill(fixture.TOKEN)
