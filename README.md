@@ -124,9 +124,8 @@ an access token, open **Settings**, paste the token shown at startup, and select
 
 For one release, use `/console-legacy` on the same gateway to roll back to the
 previous UI. Use it for Ask, Governance, Drumline and Agent Exchange, connecting
-AIs, creating jobs, managing helpers and schedules, the live workflow canvas,
-and other legacy controls still being migrated. A token saved for this gateway
-works on both pages.
+AIs, creating jobs, managing helpers and schedules, and other legacy controls
+still being migrated. A token saved for this gateway works on both pages.
 
 ---
 
