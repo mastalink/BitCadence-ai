@@ -161,6 +161,14 @@ def _client(app, host="127.0.0.1"):
     return TestClient(app, base_url="http://127.0.0.1:18789", client=(host, 50000))
 
 
+def test_welcome_links_to_ai_setup_and_console_home(gateway_app):
+    response = _client(gateway_app).get("/welcome")
+
+    assert response.status_code == 200
+    assert 'href="/console-legacy">Next: connect your AI</a>' in response.text
+    assert 'href="/console">Skip for now, take me home</a>' in response.text
+
+
 def test_login_code_works_once(gateway_app):
     client = _client(gateway_app)
     path = client.post("/api/local-login", headers={"Authorization": "Bearer sekret"}).json()["path"]

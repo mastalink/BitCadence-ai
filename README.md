@@ -120,12 +120,13 @@ mco launch <name>     # fire a named launcher (job, workflow, app, or URL) now
 
 Run `mco gui` or open **http://127.0.0.1:18789/console**. If you need to enter
 an access token, open **Settings**, paste the token shown at startup, and select
-**Save**. For the live workflow canvas, run `mco gui --flow`.
+**Save**.
 
 For one release, use `/console-legacy` on the same gateway to roll back to the
 previous UI. Use it for Ask, Governance, Drumline and Agent Exchange, connecting
-AIs, creating jobs, managing helpers and schedules, and other legacy controls
-still being migrated. A token saved for this gateway works on both pages.
+AIs, creating jobs, managing helpers and schedules, the live workflow canvas,
+and other legacy controls still being migrated. A token saved for this gateway
+works on both pages.
 
 ---
 
