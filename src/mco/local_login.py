@@ -159,7 +159,7 @@ a.skip{display:block;margin-top:1rem;color:#5e5e6b}
 <p>BitCadence now runs quietly in the background. Look for the small icon near your clock.
 It starts by itself when you sign in.</p>
 <div class="chips"><span class="chip">&#10003; Running quietly</span><span class="chip">&#10003; No window to keep open</span></div>
-<a class="btn" href="/console">Next: connect your AI</a>
+<a class="btn" href="/console-legacy">Next: connect your AI</a>
 <a class="skip" href="/console">Skip for now, take me home</a>
 </main></body></html>"""
 

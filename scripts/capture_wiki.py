@@ -1,4 +1,4 @@
-"""Re-capture the wiki screenshots from the current console (/console).
+"""Re-capture the wiki screenshots from the legacy console (/console-legacy).
 
 Starts a throwaway gateway on a spare port, with HOME pointed at a temp
 directory (so ~/.mco, the live board and real tokens are never touched), seeds
@@ -132,7 +132,7 @@ def main():
             pg = b.new_page(viewport={"width": 1280, "height": 800})
             out = Path(sys.argv[1]) if len(sys.argv) > 1 else IMG
             out.mkdir(parents=True, exist_ok=True)
-            pg.goto(base + "/console")
+            pg.goto(base + "/console-legacy")
             time.sleep(1)
             pg.click("text=Advanced")
             pg.get_by_role("button", name="Settings").first.click()

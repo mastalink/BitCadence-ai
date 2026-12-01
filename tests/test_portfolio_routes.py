@@ -171,7 +171,10 @@ def test_portfolio_aggregate_is_org_scoped_and_flags_endpoint_matches(tmp_path, 
     ]
     assert "Other org private work" not in response.text
     assert "not returned" not in response.text
-    assert {flag["kind"] for flag in body["flags"]} == {"job_pending", "chain_stalled"}
+    assert {flag["kind"]: flag["job_id"] for flag in body["flags"]} == {
+        "job_pending": "ours-old",
+        "chain_stalled": "ours-old",
+    }
     assert flags_response.status_code == 200
     assert flags_response.json()["flags"] == body["flags"]
     assert flags_response.json()["generated_at"] == body["generated_at"]
