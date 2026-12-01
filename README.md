@@ -91,7 +91,7 @@ BitCadence sits between your agents and the work they do. It gives you:
 | **Encrypted secrets** | Credentials encrypt by default (AES-256-GCM) — never silently written to `.env` in the clear. Auto-provisioned on Windows; explicit master password elsewhere. |
 | **Embedded store** | No Supabase? An embedded SQLite store (`~/.mco/local.db`) takes over — the free edition is the full product. |
 | **Enterprise connectors** | Ingest ServiceNow incidents and Dynatrace problems as jobs; act back with auditable, gated platform actions. |
-| **Console GUI** | Zero-build web UI at `/console` — job board, approval queue, audit drawer, and "Ask for something": say what you want, check the drawn plan, approve once; plus plain-words **Helpers** (health light, confirm-first "Fix it"), **Schedules** ("Every weekday at 2 AM") and **Settings** pages. |
+| **Console GUI** | Web UI at `/console` — jobs, approvals, activity, portfolio, helpers, schedules, and settings. The previous console remains available at `/console-legacy` for one release. |
 
 ---
 
@@ -118,9 +118,14 @@ mco schedule init     # start declarative schedules & bounded loops
 mco launch <name>     # fire a named launcher (job, workflow, app, or URL) now
 ```
 
-Open **http://127.0.0.1:18789/console** in your browser, paste your access
-token (shown at startup, or in `~/.mco/.env`), and click Connect — or just run
-`mco gui`. For the live workflow canvas, `mco gui --flow`.
+Run `mco gui` or open **http://127.0.0.1:18789/console**. If you need to enter
+an access token, open **Settings**, paste the token shown at startup, and select
+**Save**.
+
+For one release, use `/console-legacy` on the same gateway to roll back to the
+previous UI. Use it for Ask, Governance, Drumline and Agent Exchange, connecting
+AIs, creating jobs, managing helpers and schedules, and other legacy controls
+still being migrated. A token saved for this gateway works on both pages.
 
 ---
 

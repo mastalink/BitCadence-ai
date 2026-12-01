@@ -52,7 +52,7 @@ def main():
             context.add_init_script('localStorage.setItem("bitcadence_conn",'+json.dumps(json.dumps({'url':base,'token':fixture.TOKEN}))+');localStorage.setItem("bitcadence_page","jobs");')
             page = context.new_page()
             page.on('pageerror', lambda error: errors.append(str(error)))
-            page.goto(base+'/console')
+            page.goto(base+'/console-legacy')
             title_button = page.get_by_role('button', name='Open job '+TITLE, exact=True)
             title_button.wait_for()
             page.wait_for_function("window.BitCadenceStore.mode()==='live'")

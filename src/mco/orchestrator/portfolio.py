@@ -688,6 +688,7 @@ def compute_flow_flags(
                     job.get("id"),
                     "A job has waited too long",
                     f"{job.get('title') or 'Untitled job'} has been pending more than {pending_hours} hours.",
+                    job_id=job.get("id"),
                     project_id=_project_for_job(projects, job.get("id")),
                     observed_at=eligible.isoformat(),
                 )
@@ -722,6 +723,7 @@ def compute_flow_flags(
                 event.get("id") or event.get("job_id"),
                 "A workflow chain stalled",
                 "A dependency chain stopped advancing.",
+                job_id=event.get("job_id"),
                 project_id=_project_for_job(projects, event.get("job_id")),
                 observed_at=stamp.isoformat(),
             )

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build (and extract) the BitCadence console bundle.
 
-The console at /console ships as a single self-contained HTML file
+The legacy console at /console-legacy ships as a single self-contained HTML file
 (``src/mco/static/console.html``): a gzip+base64 manifest of assets plus a
 static shell and loader that reference them by UUID. That file is a *generated artifact* —
 this script is the missing build step that makes it maintainable.

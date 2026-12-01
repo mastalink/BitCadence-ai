@@ -1,8 +1,8 @@
-"""The web build of the BitCadence UI, served at /app.
+"""The web build of the BitCadence UI, served at /console.
 
 The files under ``static/app`` are generated from ``desktop/ui`` (``pnpm build:web``) and shipped as package data,
 so a gateway needs no Node toolchain. The page is public and holds no secrets; every API call it makes is
-authenticated by the same rules as any other client. /console is unaffected.
+authenticated by the same rules as any other client. /app remains an alias.
 """
 
 from pathlib import Path
@@ -35,7 +35,7 @@ class _Assets(StaticFiles):
 
 
 def mount_web_app(app: FastAPI, root: Path = WEB_ROOT) -> bool:
-    """Serve ``root`` at /app. A checkout without a web build keeps running and answers 404."""
+    """Serve the web build when present. The legacy console is registered separately."""
     index = root / "index.html"
     if not index.is_file() or not (root / "assets").is_dir():
         return False
@@ -44,6 +44,8 @@ def mount_web_app(app: FastAPI, root: Path = WEB_ROOT) -> bool:
     def web_app_redirect() -> RedirectResponse:
         return RedirectResponse("/app/", status_code=308)
 
+    @app.get("/console", include_in_schema=False)
+    @app.get("/console/", include_in_schema=False)
     @app.get("/app/", include_in_schema=False)
     def web_app_index() -> FileResponse:
         return FileResponse(index, media_type="text/html", headers={**HEADERS, "Cache-Control": "no-store"})

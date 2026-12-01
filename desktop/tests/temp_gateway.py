@@ -53,12 +53,16 @@ def serve(port: int) -> None:
 
     import uvicorn
 
+    from mco import helpers
     from mco.cli import create_app
     from mco.localstore import DEFAULT_DB_PATH
     from mco.orchestrator.routes import get_db_client
 
     if Path(os.environ["MCO_ENV_FILE"]).parent not in DEFAULT_DB_PATH.parents:
         raise SystemExit("Refusing to start outside the temporary profile.")
+    # A temporary profile has no helper processes. Keep host process enumeration
+    # outside browser tests while exercising the actual helper endpoint and store.
+    helpers.list_processes = lambda: []
     get_db_client()
     server = uvicorn.Server(uvicorn.Config(create_app(), host="127.0.0.1", port=port, log_level="warning"))
 

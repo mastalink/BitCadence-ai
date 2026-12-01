@@ -31,7 +31,7 @@ async function open(page: Page, hash = "", token: string | null = TOKEN) {
   if (token) {
     await page.addInitScript((value) => localStorage.setItem("bitcadence_conn", JSON.stringify({ url: "", token: value })), token);
   }
-  await page.goto(`/app/${hash}`);
+  await page.goto(`/console${hash}`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   return blocked;
 }
@@ -136,11 +136,20 @@ for (const width of WIDTHS) {
         ["approvals", `#/approvals/${gate.id}`],
         ["activity", "#/activity"],
         ["settings", "#/settings"],
+        ["portfolio", "#/portfolio"],
+        ["helpers", "#/helpers"],
+        ["schedules", "#/schedules"],
       ]) {
         await page.evaluate((value) => (window.location.hash = value), hash);
         if (name === "approvals") await expect(page.getByRole("button", { name: "Approve" })).toBeVisible();
         if (name === "activity") await expect(page.getByText(/recent events/)).toBeVisible();
         if (name === "settings") await expect(page.getByLabel("Access token")).toBeVisible();
+        if (name === "portfolio") await expect(page.getByText("No portfolio is configured.")).toBeVisible();
+        if (name === "helpers") await expect(page.getByRole("heading", { name: "Local operator" })).toBeVisible();
+        if (name === "schedules") {
+          await expect(page.getByText("No schedules yet.")).toBeVisible();
+          await expect(page.getByText("No runs scheduled in this window.")).toBeVisible();
+        }
         await check(page, info, `web-${name}-${width}-${theme}`);
       }
       // The phone layout keeps navigation at the bottom with full-size targets.
@@ -156,8 +165,9 @@ for (const width of WIDTHS) {
 }
 
 test("the legacy console is still served beside the new build", async ({ page }) => {
-  const response = await page.goto("/console");
+  const response = await page.goto("/console-legacy");
   expect(response?.status()).toBe(200);
+  expect(await response?.headerValue("content-security-policy")).toBeNull();
   await expect(page).toHaveTitle(/BitCadence/i);
 });
 

@@ -88,11 +88,11 @@ legend { padding: 0 0.4rem; font-weight: 600; }
 .pane-output { max-height: 20rem; overflow: auto; padding: 0.75rem; background: var(--bg); border: 1px solid var(--border); border-radius: 0.65rem; font: 0.85rem var(--mono); white-space: pre-wrap; }
 
 @media (max-width: 719px) {
-  .app { grid-template: "top" auto "main" 1fr / minmax(0, 1fr); padding-bottom: 4.5rem; }
+  .app { grid-template: "top" auto "main" 1fr / minmax(0, 1fr); padding-bottom: 7rem; }
   .topbar { padding-inline: 0.75rem; }
   .button kbd { display: none; }
-  .nav { position: fixed; z-index: 3; inset: auto 0 0 0; flex-direction: row; gap: 0; padding: 0.35rem 0.25rem; background: var(--card); border-inline-end: 0; border-top: 1px solid var(--border); }
-  .nav a { flex: 1; justify-content: center; padding: 0 0.15rem; border-radius: 0.65rem; font-size: 0.75rem; }
+  .nav { position: fixed; z-index: 3; inset: auto 0 0 0; flex-flow: row wrap; gap: 0; padding: 0.35rem 0.25rem; background: var(--card); border-inline-end: 0; border-top: 1px solid var(--border); }
+  .nav a { flex: 1 0 16%; justify-content: center; padding: 0 0.15rem; border-radius: 0.65rem; font-size: 0.75rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

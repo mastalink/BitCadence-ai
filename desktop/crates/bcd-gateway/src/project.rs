@@ -60,7 +60,7 @@ pub(crate) struct Scrub<'a> {
 }
 
 impl Scrub<'_> {
-    fn clean(&self, value: &str) -> String {
+    pub(crate) fn clean(&self, value: &str) -> String {
         // The held credential first, whatever its shape; then anything that looks like a gateway token.
         let value = if self.secret.is_empty() {
             value.to_owned()

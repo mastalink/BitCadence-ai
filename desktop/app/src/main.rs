@@ -13,6 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use bcd_gateway::workspace::{Calendar, Helpers, Portfolio, Schedules};
 use bcd_gateway::{Approvals, Event, Events, Gateway, GatewayError, GatewayEvent, Job};
 use bcd_runtime_client::{RuntimeClient, RuntimeError, RuntimeStatus};
 use tauri::Manager;
@@ -53,6 +54,34 @@ async fn gateway_approvals(
     clients: tauri::State<'_, NativeClients>,
 ) -> Result<Approvals, GatewayError> {
     clients.gateway()?.approvals().await
+}
+
+#[tauri::command]
+async fn gateway_portfolio(
+    clients: tauri::State<'_, NativeClients>,
+) -> Result<Portfolio, GatewayError> {
+    clients.gateway()?.portfolio().await
+}
+
+#[tauri::command]
+async fn gateway_helpers(
+    clients: tauri::State<'_, NativeClients>,
+) -> Result<Helpers, GatewayError> {
+    clients.gateway()?.helpers().await
+}
+
+#[tauri::command]
+async fn gateway_schedules(
+    clients: tauri::State<'_, NativeClients>,
+) -> Result<Schedules, GatewayError> {
+    clients.gateway()?.schedules().await
+}
+
+#[tauri::command]
+async fn gateway_schedule_calendar(
+    clients: tauri::State<'_, NativeClients>,
+) -> Result<Calendar, GatewayError> {
+    clients.gateway()?.schedule_calendar().await
 }
 
 #[tauri::command]
@@ -191,6 +220,10 @@ fn main() {
             machine::machine_inventory,
             machine::machine_control,
             gateway_jobs,
+            gateway_portfolio,
+            gateway_helpers,
+            gateway_schedules,
+            gateway_schedule_calendar,
             gateway_approvals,
             gateway_events,
             gateway_job_events,

@@ -49,7 +49,7 @@ def main():
                 if not req.url.startswith(base + "/"):
                     blocked.append(req.url)
                     return r.abort()
-                if path == "/console":
+                if path == "/console-legacy":
                     return r.fulfill(status=200, content_type="text/html", body=html)
                 if path == "/api/helpers":
                     payload = {"helpers": [{"id": "fixture", "name": LONG, "doing": "Review the community grant application and prepare the final illustrated report", "word": "Ready", "light": "green", "last_heard": "Just now", "can_fix": False}], "roles": [{"role": "codex", "label": "Codex"}]}
@@ -104,7 +104,7 @@ def main():
 
             for width in [320, 390, 430]:
                 pg.set_viewport_size({"width": width, "height": 900})
-                pg.goto(base + "/console")
+                pg.goto(base + "/console-legacy")
                 pg.get_by_role("heading", name="Settings", exact=True).last.wait_for()
                 audit("disconnected-settings", width)
                 for name, label in [("Helpers", "helpers"), ("Connect an AI", "connect-ai"), ("Schedules", "schedules")]:

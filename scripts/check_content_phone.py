@@ -33,9 +33,9 @@ def main():
     req=route.request
     if not req.url.startswith(base) and not req.url.startswith(('blob:','data:')):blocked.append(req.url);return route.abort()
     if req.method not in ('GET','HEAD','OPTIONS'):blocked.append(req.method+' '+req.url);return route.abort()
-    if req.url==base+'/console':return route.fulfill(body=html.read_text(encoding='utf8'),content_type='text/html')
+    if req.url==base+'/console-legacy':return route.fulfill(body=html.read_text(encoding='utf8'),content_type='text/html')
     return route.continue_()
-   page.route('**/*',guard);page.goto(base+'/console');page.wait_for_function('!!(window.BitCadenceStore && window.Approvals)')
+   page.route('**/*',guard);page.goto(base+'/console-legacy');page.wait_for_function('!!(window.BitCadenceStore && window.Approvals)')
    page.get_by_role('button',name='See all work',exact=True).click()
    page.wait_for_function("localStorage.getItem('bitcadence_page') === 'jobs'")
    page.evaluate('''() => {
