@@ -378,10 +378,17 @@ class AutoGitHub(FakeGitHub):
         self.events = events
         self.restores = []
 
-    def restore_point(self, repo, base, tag, checkout, bundle):
+        self.fail = False
+
+    def base_commit(self, repo, ref):
+        return "c" * 40
+
+    def restore_point(self, repo, sha, tag, checkout, bundle):
+        if self.fail:
+            raise RuntimeError("bundle verify failed")
         self.events.append("restore")
-        self.restores.append((repo, base, tag, checkout, bundle))
-        return {"tag": tag, "sha": "c" * 40, "bundle": str(bundle) if bundle else None}
+        self.restores.append((repo, sha, tag, checkout, bundle))
+        return {"tag": tag, "sha": sha, "bundle": str(bundle) if bundle else None}
 
 
 def auto_harness(tmp_path, activation=False):
@@ -408,10 +415,11 @@ def test_auto_merge_records_restore_point_before_approving(tmp_path):
     states = h.advance()
     assert states["A"].startswith("auto-approved for merge")
     assert events == ["restore", "approve"]
-    repo, base, tag, checkout, bundle = h.github.restores[0]
-    assert (repo, base, tag, checkout) == ("example-labs/demo", "main", "restore/test/A-pr17", "C:/checkout")
-    assert bundle == tmp_path / "backups" / "test" / "A-pr17.bundle"
-    record = json.loads((tmp_path / "backups" / "test" / "A-pr17.json").read_text(encoding="utf-8"))
+    repo, sha, tag, checkout, bundle = h.github.restores[0]
+    name = "A-pr17-" + "c" * 12
+    assert (repo, sha, tag, checkout) == ("example-labs/demo", "c" * 40, f"restore/test/{name}", "C:/checkout")
+    assert bundle == tmp_path / "backups" / "test" / f"{name}.bundle"
+    record = json.loads((tmp_path / "backups" / "test" / f"{name}.json").read_text(encoding="utf-8"))
     assert record["sha"] == "c" * 40 and record["pr"] == 17 and record["head"] == FIRST_SHA
     # Approved once: later passes report the normal gate state, then merged.
     h.advance()
@@ -460,3 +468,23 @@ def test_auto_merge_is_private_opt_in(tmp_path):
     (tmp_path / "handoff.toml").write_text(base + "[auto_merge]\nenabled = true\n", encoding="utf-8")
     auto = load_deployment(tmp_path / "handoff.toml").auto_merge
     assert auto.backups == tmp_path / "backups" and auto.checkouts == {"demo": "C:/checkout"}
+
+
+def test_failed_restore_point_holds_the_merge(tmp_path):
+    h, events = auto_harness(tmp_path)
+    reach_gate(h)
+    h.github.fail = True
+    assert h.advance()["A"].startswith("blocked: restore point failed")
+    assert h.client.approved == []
+
+
+def test_only_one_auto_merge_in_flight_per_repository(tmp_path):
+    h, events = auto_harness(tmp_path)
+    gate = reach_gate(h)
+    other = replace(h.program.packages["A"], id="C", depends=())
+    h.program.packages["C"] = other
+    h.client.jobs[h.job_id("C", "merge")] = {"id": h.job_id("C", "merge"), "status": "pending"}
+    h._jobs.clear()
+    assert h._auto_merge(h.program.packages["A"], h.client.jobs[gate]) == \
+        "waiting for C to finish merging before auto-merge"
+    assert h.client.approved == []

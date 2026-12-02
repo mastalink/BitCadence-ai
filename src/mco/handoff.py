@@ -24,6 +24,7 @@ DEFAULT_CONFIG = Path.home() / ".mco" / "deployment" / "handoff.toml"
 _REVIEW_DEADLINE = timedelta(hours=24)
 _STOPPED = {"failed", "cancelled", "rejected", "halted"}
 _SHA = re.compile(r"[0-9a-f]{40}")
+_SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 _REPO = re.compile(r"(?:[a-zA-Z0-9.-]+/)?[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+")
 
 
@@ -181,19 +182,23 @@ def _run(argv: list[str], timeout: int = 120) -> str:
 
 
 class GitHub:
-    def restore_point(self, repo: str, base: str, tag: str, checkout: Optional[str],
+    def base_commit(self, repo: str, ref: str) -> str:
+        sha = _run(["gh", "api", f"repos/{repo}/commits/{ref}", "--jq", ".sha"]).strip()
+        if not _SHA.fullmatch(sha):
+            raise RuntimeError(f"could not read commit {ref} of {repo}")
+        return sha
+
+    def restore_point(self, repo: str, sha: str, tag: str, checkout: Optional[str],
                       bundle: Optional[Path]) -> dict:
-        """Tag the base branch's current commit (idempotent) and optionally write a verified bundle."""
+        """Tag commit `sha` (idempotent; an existing tag must resolve to it) and optionally bundle it."""
         try:
-            sha = _run(["gh", "api", f"repos/{repo}/git/ref/tags/{tag}", "--jq", ".object.sha"]).strip()
+            existing = self.base_commit(repo, f"refs/tags/{tag}")
         except RuntimeError:
-            sha = _run(["gh", "api", f"repos/{repo}/commits/{base}", "--jq", ".sha"]).strip()
-            if not _SHA.fullmatch(sha):
-                raise RuntimeError(f"could not read the {base} commit of {repo}")
             _run(["gh", "api", "-X", "POST", f"repos/{repo}/git/refs",
                   "-f", f"ref=refs/tags/{tag}", "-f", f"sha={sha}"])
-        if not _SHA.fullmatch(sha):
-            raise RuntimeError(f"restore tag {tag} does not point at a commit")
+            existing = self.base_commit(repo, f"refs/tags/{tag}")
+        if existing != sha:
+            raise RuntimeError(f"restore tag {tag} points at {existing}, not {sha}")
         record = {"tag": tag, "sha": sha, "bundle": None}
         if checkout and bundle is not None:
             bundle.parent.mkdir(parents=True, exist_ok=True)
@@ -535,17 +540,34 @@ class Harness:
             return "blocked: PR changed after review; auto-merge held"
         if not pr.green:
             return "waiting for green PR checks before auto-merge"
-        tag = f"restore/{self.program.name}/{wp.id}-pr{revision.pr}"
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        folder = auto.backups / self.program.name
-        checkout = auto.checkouts.get(wp.repo)
-        record = self.github.restore_point(
-            repo, base, tag, checkout, folder / f"{wp.id}-pr{revision.pr}.bundle" if checkout else None)
-        record.update(package=wp.id, title=wp.title, repo=repo, base=base, pr=revision.pr,
-                      head=revision.head, gate=gate["id"], created_at=stamp,
-                      undo=f"git revert the merge commit of PR #{revision.pr}, or reset {base} to {record['sha']}")
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / f"{wp.id}-pr{revision.pr}.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
+        # One auto-merge in flight per repository, so each restore point is the base exactly as it
+        # was before that merge (two approvals sharing one base would make a reset undo both).
+        for other in self.program.packages.values():
+            if other.id == wp.id or other.repo != wp.repo:
+                continue
+            pending = self._job(self.job_id(other.id, "merge"))
+            if pending is not None and pending.get("status") in {"pending", "leased", "running"}:
+                return f"waiting for {other.id} to finish merging before auto-merge"
+        if not all(_SAFE_NAME.fullmatch(n) and ".." not in n for n in (self.program.name, wp.id)):
+            return "blocked: program or package name is not safe for a restore tag"
+        try:
+            sha = self.github.base_commit(repo, base)
+            name = f"{wp.id}-pr{revision.pr}-{sha[:12]}"
+            tag = f"restore/{self.program.name}/{name}"
+            folder = auto.backups / self.program.name
+            checkout = auto.checkouts.get(wp.repo)
+            record = self.github.restore_point(
+                repo, sha, tag, checkout, folder / f"{name}.bundle" if checkout else None)
+            record.update(package=wp.id, title=wp.title, repo=repo, base=base, pr=revision.pr,
+                          head=revision.head, gate=gate["id"],
+                          created_at=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
+                          undo=(f"Preferred: git revert the merge commit of PR #{revision.pr}. "
+                                f"Full restore: reset {base} to {sha} (tag {tag}); this also drops "
+                                "anything merged after it."))
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / f"{name}.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
+        except (OSError, RuntimeError) as exc:
+            return f"blocked: restore point failed, auto-merge held ({exc})"
         self.client.approve(gate["id"])
         self._jobs.pop(gate["id"], None)
         return f"auto-approved for merge (restore point {tag})"
