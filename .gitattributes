@@ -12,3 +12,6 @@ schemas/plugins/*.schema.json text eol=lf
 # Generated web build (pnpm build:web): compared byte for byte in CI, so its sources check out the same everywhere.
 desktop/ui/** text=auto eol=lf
 src/mco/static/app/** -text
+
+# Audit vectors are compared byte for byte.
+tests/vectors/** text eol=lf

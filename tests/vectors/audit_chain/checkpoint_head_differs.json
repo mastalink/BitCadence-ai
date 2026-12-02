@@ -1,0 +1,72 @@
+{
+  "name": "checkpoint_head_differs",
+  "case": "checkpoint",
+  "description": "A consistent, re-signed history that is not the checkpointed one.",
+  "hmac_key": "public-test-key-not-a-secret",
+  "export": {
+    "format": "bitcadence.audit-chain",
+    "version": 1,
+    "job_id": "job-0001",
+    "events": [
+      {
+        "id": 1,
+        "job_id": "job-0001",
+        "event": "created",
+        "actor_id": "operator-2",
+        "actor_role": "admin",
+        "detail": {},
+        "created_at": "2026-01-02T03:04:00.000001+00:00",
+        "prev_hash": "",
+        "hash": "fe3182cc091071fe7ce9074894f0ad6a82868350346d9396f251cba32d6712d6",
+        "signature": "3faac7e87e244cdc99fa8ad3821e602a8e5dc03ed2a05be935907fd90bc2799b"
+      },
+      {
+        "id": 2,
+        "job_id": "job-0001",
+        "event": "leased",
+        "actor_id": "worker-1",
+        "actor_role": "builder",
+        "detail": {
+          "attempt": 1
+        },
+        "created_at": "2026-01-02T03:04:01.000001+00:00",
+        "prev_hash": "fe3182cc091071fe7ce9074894f0ad6a82868350346d9396f251cba32d6712d6",
+        "hash": "3da93c487a2f15708a97cb4c9ac61dacc217478051f11b91bb7758e605f8a727",
+        "signature": "1e57e234c8d0e98e577c89d02020e5fc4c3f47bdd1e3b4aa0b08d54619ad0ced"
+      },
+      {
+        "id": 3,
+        "job_id": "job-0001",
+        "event": "status:completed",
+        "actor_id": "worker-1",
+        "actor_role": "builder",
+        "detail": {
+          "ok": true,
+          "note": null
+        },
+        "created_at": "2026-01-02T03:04:02.000001+00:00",
+        "prev_hash": "3da93c487a2f15708a97cb4c9ac61dacc217478051f11b91bb7758e605f8a727",
+        "hash": "e642cd01b44b13ef59f6367878f2f07dbf8f5473260c41595da484b4bd899fea",
+        "signature": "a393654d32e957980b04e5783bd4c4e72002ba940eeb04a008243b224750817e"
+      }
+    ],
+    "checkpoint": {
+      "job_id": "job-0001",
+      "count": 3,
+      "head_hash": "409f3286941590fc739de7071d259a6a431b8db456e952714098479016299ccc",
+      "signature": "dbda41ca26a87ff9aeeb5f987de53b12cb8557b84870b3575373740962aabeb6"
+    }
+  },
+  "canonical": [
+    "{\"actor_id\":\"operator-2\",\"actor_role\":\"admin\",\"created_at\":\"2026-01-02T03:04:00.000001+00:00\",\"detail\":{},\"event\":\"created\",\"job_id\":\"job-0001\"}",
+    "{\"actor_id\":\"worker-1\",\"actor_role\":\"builder\",\"created_at\":\"2026-01-02T03:04:01.000001+00:00\",\"detail\":{\"attempt\":1},\"event\":\"leased\",\"job_id\":\"job-0001\"}",
+    "{\"actor_id\":\"worker-1\",\"actor_role\":\"builder\",\"created_at\":\"2026-01-02T03:04:02.000001+00:00\",\"detail\":{\"note\":null,\"ok\":true},\"event\":\"status:completed\",\"job_id\":\"job-0001\"}"
+  ],
+  "expected": {
+    "ok": false,
+    "count": 3,
+    "broken_at": null,
+    "reason": "checkpoint_head_mismatch",
+    "signed": true
+  }
+}

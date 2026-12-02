@@ -1,0 +1,58 @@
+{
+  "name": "checkpoint_truncated_tail",
+  "case": "checkpoint",
+  "description": "The last event was removed after the checkpoint.",
+  "hmac_key": "public-test-key-not-a-secret",
+  "export": {
+    "format": "bitcadence.audit-chain",
+    "version": 1,
+    "job_id": "job-0001",
+    "events": [
+      {
+        "id": 1,
+        "job_id": "job-0001",
+        "event": "created",
+        "actor_id": "operator-1",
+        "actor_role": "admin",
+        "detail": {
+          "title": "demo"
+        },
+        "created_at": "2026-01-02T03:04:00.000001+00:00",
+        "prev_hash": "",
+        "hash": "c0dc11a9c62243754616278166bdfa5c780f3ba93210845d8493809dcd234614",
+        "signature": "f9698dbea3bf42db491566d0eae80361e4307574a780dc1c71e69aff6b9c75f6"
+      },
+      {
+        "id": 2,
+        "job_id": "job-0001",
+        "event": "leased",
+        "actor_id": "worker-1",
+        "actor_role": "builder",
+        "detail": {
+          "attempt": 1
+        },
+        "created_at": "2026-01-02T03:04:01.000001+00:00",
+        "prev_hash": "c0dc11a9c62243754616278166bdfa5c780f3ba93210845d8493809dcd234614",
+        "hash": "5844cd55fe2d590d49881d3049a608e0e57c739f036fe992f10a0ecdd8c78e9d",
+        "signature": "82298f6a36701bacfe9c229298bac2601feeae159fcbc16da73a6a4b88b830a9"
+      }
+    ],
+    "checkpoint": {
+      "job_id": "job-0001",
+      "count": 3,
+      "head_hash": "409f3286941590fc739de7071d259a6a431b8db456e952714098479016299ccc",
+      "signature": "dbda41ca26a87ff9aeeb5f987de53b12cb8557b84870b3575373740962aabeb6"
+    }
+  },
+  "canonical": [
+    "{\"actor_id\":\"operator-1\",\"actor_role\":\"admin\",\"created_at\":\"2026-01-02T03:04:00.000001+00:00\",\"detail\":{\"title\":\"demo\"},\"event\":\"created\",\"job_id\":\"job-0001\"}",
+    "{\"actor_id\":\"worker-1\",\"actor_role\":\"builder\",\"created_at\":\"2026-01-02T03:04:01.000001+00:00\",\"detail\":{\"attempt\":1},\"event\":\"leased\",\"job_id\":\"job-0001\"}"
+  ],
+  "expected": {
+    "ok": false,
+    "count": 2,
+    "broken_at": null,
+    "reason": "checkpoint_truncated",
+    "signed": true
+  }
+}
