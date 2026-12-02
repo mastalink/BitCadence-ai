@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from graphlib import TopologicalSorter
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 from uuid import UUID, uuid5
 
 from mco import reviews
@@ -24,6 +24,7 @@ DEFAULT_CONFIG = Path.home() / ".mco" / "deployment" / "handoff.toml"
 _REVIEW_DEADLINE = timedelta(hours=24)
 _STOPPED = {"failed", "cancelled", "rejected", "halted"}
 _SHA = re.compile(r"[0-9a-f]{40}")
+_SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 _REPO = re.compile(r"(?:[a-zA-Z0-9.-]+/)?[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+")
 
 
@@ -104,11 +105,24 @@ def load_program(path: Path) -> Program:
 
 
 @dataclass(frozen=True)
+class AutoMerge:
+    """Private opt-in: the harness approves its own merge gate once every required review passed.
+
+    Before approving, it records a restore point: a tag on the base branch's pre-merge commit
+    (pushed to the repository) plus, when a local checkout is configured, a verified git bundle.
+    Activation gates are never auto-approved.
+    """
+    backups: Path
+    checkouts: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class Deployment:
     builders: dict[str, str]
     reviewers: tuple[reviews.Reviewer, ...]
     repositories: dict[str, str]
     bases: dict[str, str] = field(default_factory=dict)
+    auto_merge: Optional[AutoMerge] = None
 
     def builder(self, role: str) -> str:
         instance = self.builders.get(role)
@@ -131,11 +145,17 @@ def load_deployment(path: Path) -> Deployment:
     entries = _toml(path.with_name("repos.toml"))["repos"]
     repositories = {name: entry["github"] for name, entry in entries.items()}
     bases = {name: entry.get("base", "main") for name, entry in entries.items()}
+    auto = raw.get("auto_merge") or {}
+    auto_merge = None
+    if auto.get("enabled") is True:
+        backups = Path(str(auto.get("backups") or path.with_name("backups"))).expanduser()
+        checkouts = {name: str(entry["checkout"]) for name, entry in entries.items() if entry.get("checkout")}
+        auto_merge = AutoMerge(backups, checkouts)
     return Deployment(
         raw["builders"],
         tuple(reviews.Reviewer(entry["role"], entry["instance"], family.lower())
               for family, entry in raw["reviewers"].items()),
-        repositories, bases,
+        repositories, bases, auto_merge,
     )
 
 
@@ -149,7 +169,46 @@ class PullRequest:
     green: bool
 
 
+def _run(argv: list[str], timeout: int = 120) -> str:
+    try:
+        response = subprocess.run(
+            argv, check=True, capture_output=True, encoding="utf-8", timeout=timeout,
+            stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        detail = getattr(exc, "stderr", None) or str(exc)
+        raise RuntimeError(f"{argv[0]} {argv[1]} failed: {str(detail).strip()}") from exc
+    return response.stdout
+
+
 class GitHub:
+    def base_commit(self, repo: str, ref: str) -> str:
+        sha = _run(["gh", "api", f"repos/{repo}/commits/{ref}", "--jq", ".sha"]).strip()
+        if not _SHA.fullmatch(sha):
+            raise RuntimeError(f"could not read commit {ref} of {repo}")
+        return sha
+
+    def restore_point(self, repo: str, sha: str, tag: str, checkout: Optional[str],
+                      bundle: Optional[Path]) -> dict:
+        """Tag commit `sha` (idempotent; an existing tag must resolve to it) and optionally bundle it."""
+        try:
+            existing = self.base_commit(repo, f"refs/tags/{tag}")
+        except RuntimeError:
+            _run(["gh", "api", "-X", "POST", f"repos/{repo}/git/refs",
+                  "-f", f"ref=refs/tags/{tag}", "-f", f"sha={sha}"])
+            existing = self.base_commit(repo, f"refs/tags/{tag}")
+        if existing != sha:
+            raise RuntimeError(f"restore tag {tag} points at {existing}, not {sha}")
+        record = {"tag": tag, "sha": sha, "bundle": None}
+        if checkout and bundle is not None:
+            bundle.parent.mkdir(parents=True, exist_ok=True)
+            _run(["git", "-C", checkout, "fetch", "--quiet", "origin", f"+refs/tags/{tag}:refs/tags/{tag}"])
+            if not bundle.exists():
+                _run(["git", "-C", checkout, "bundle", "create", str(bundle), f"refs/tags/{tag}"], timeout=600)
+            _run(["git", "-C", checkout, "bundle", "verify", str(bundle)], timeout=600)
+            record["bundle"] = str(bundle)
+        return record
+
     def pull_request(self, repo: str, number: int) -> PullRequest:
         try:
             response = subprocess.run(
@@ -221,11 +280,13 @@ def _bullets(items: tuple[str, ...]) -> str:
 
 
 class Harness:
-    def __init__(self, program: Program, deployment: Deployment, client, github: GitHub):
+    def __init__(self, program: Program, deployment: Deployment, client, github: GitHub,
+                 notifier: Optional[Callable[[str, str], object]] = None):
         self.program = program
         self.deployment = deployment
         self.client = client
         self.github = github
+        self.notifier = notifier
         self._jobs: dict[str, Optional[dict]] = {}
         self._prs: dict[tuple[str, int], PullRequest] = {}
 
@@ -451,9 +512,73 @@ class Harness:
         )
         return "activation approval posted" if wp.activation else "merge approval posted"
 
+    def notify(self, kind: str, job_id: str) -> None:
+        """Best effort: a failed push never stops the loop."""
+        if self.notifier is None:
+            return
+        try:
+            self.notifier(kind, job_id)
+        except Exception:  # noqa: BLE001 - notifications must not break reconciliation
+            pass
+
+    def _auto_merge(self, wp: Package, gate: dict) -> Optional[str]:
+        """Approve a merge gate automatically after recording a restore point.
+
+        Returns None when auto-merge does not apply (not configured, an activation gate, or the
+        gate is not waiting for approval); the normal gate state is reported instead.
+        """
+        auto = self.deployment.auto_merge
+        if auto is None or wp.activation or gate.get("status") != "needs_approval":
+            return None
+        evidence = (gate.get("input_payload") or {}).get("handoff") or {}
+        revision = Revision.parse(evidence)
+        repo, base = self.deployment.repository(wp.repo), self.deployment.base(wp.repo)
+        if revision is None or evidence.get("repo") != repo or evidence.get("base") != base:
+            return "blocked: merge gate evidence does not match the configured repository"
+        pr = self._pr(repo, revision.pr)
+        if pr.state != "OPEN" or pr.draft or pr.head != revision.head or pr.base != base:
+            return "blocked: PR changed after review; auto-merge held"
+        if not pr.green:
+            return "waiting for green PR checks before auto-merge"
+        # One auto-merge in flight per repository, so each restore point is the base exactly as it
+        # was before that merge (two approvals sharing one base would make a reset undo both).
+        for other in self.program.packages.values():
+            if other.id == wp.id or other.repo != wp.repo:
+                continue
+            pending = self._job(self.job_id(other.id, "merge"))
+            if pending is not None and pending.get("status") not in {"completed", "rejected", "cancelled", "needs_approval"}:
+                return f"waiting for {other.id} to finish merging before auto-merge"
+        if not all(_SAFE_NAME.fullmatch(n) and ".." not in n for n in (self.program.name, wp.id)):
+            return "blocked: program or package name is not safe for a restore tag"
+        try:
+            sha = self.github.base_commit(repo, base)
+            name = f"{wp.id}-pr{revision.pr}-{sha[:12]}"
+            tag = f"restore/{self.program.name}/{name}"
+            folder = auto.backups / self.program.name
+            checkout = auto.checkouts.get(wp.repo)
+            record = self.github.restore_point(
+                repo, sha, tag, checkout, folder / f"{name}.bundle" if checkout else None)
+            record.update(package=wp.id, title=wp.title, repo=repo, base=base, pr=revision.pr,
+                          head=revision.head, gate=gate["id"],
+                          created_at=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
+                          undo=(f"Preferred: git revert the merge commit of PR #{revision.pr}. "
+                                f"Full restore: reset {base} to {sha} (tag {tag}); this also drops "
+                                "anything merged after it."))
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / f"{name}.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
+        except (OSError, RuntimeError) as exc:
+            return f"blocked: restore point failed, auto-merge held ({exc})"
+        self.client.approve(gate["id"])
+        self._jobs.pop(gate["id"], None)
+        return f"auto-approved for merge (restore point {tag})"
+
     def _advance_package(self, wp: Package, build: dict, write: bool) -> str:
         gate = self._job(self.job_id(wp.id, "merge"))
         if gate is not None:
+            if write:
+                automatic = self._auto_merge(wp, gate)
+                if automatic is not None:
+                    return automatic
             return self._gate_state(wp, gate)
         # An escalation is not terminal: when a late reviewer completes every verdict, the package
         # moves on to the owner-approved merge gate. Re-posting the escalation is a no-op.

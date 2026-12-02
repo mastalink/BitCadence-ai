@@ -3927,7 +3927,14 @@ def _run_handoff(command: str, program: Path, config: Optional[Path],
             for package in plan.initial_ready():
                 typer.echo(f"{package.id}  {package.title}  (initial ready)")
             return
-        harness = Harness(plan, load_deployment(config), _gateway_client(), GitHub())
+        deployment = load_deployment(config)
+        notifier = None
+        if deployment.auto_merge is not None and command == "watch":
+            from mco.notifiers.ntfy import notify_event
+
+            def notifier(kind: str, job_id: str) -> None:
+                notify_event(kind, job_id, project="bitcadence")
+        harness = Harness(plan, deployment, _gateway_client(), GitHub(), notifier)
         if command == "post":
             states = harness.post(dry_run=dry_run)
             for package_id, state in states.items():
@@ -3947,6 +3954,11 @@ def _run_handoff(command: str, program: Path, config: Optional[Path],
             for package_id, state in states.items():
                 if previous.get(package_id) != state:
                     typer.echo(f"{package_id}  {state}")
+                    # Notification-only owner loop: a push when a package merges or gets stuck.
+                    if previous and state == "merged":
+                        harness.notify("done", harness.job_id(package_id, "merge"))
+                    elif previous and (state.startswith(("blocked", "escalated")) or "failed" in state):
+                        harness.notify("alert", harness.job_id(package_id, "merge"))
             if command != "watch":
                 return
             previous = states

@@ -8,7 +8,7 @@ import pytest
 from typer.testing import CliRunner
 
 from mco.cli import app
-from mco.handoff import Deployment, GitHub, Harness, PullRequest, load_program
+from mco.handoff import AutoMerge, Deployment, GitHub, Harness, PullRequest, load_deployment, load_program
 from mco.reviews import Reviewer
 
 
@@ -358,3 +358,137 @@ def test_invalid_package_does_not_stop_independent_packages(tmp_path, monkeypatc
     result = h.advance()
     assert "reviewer setup is missing" in result["A"]
     assert result["B"] == "build posted"
+
+
+class AutoClient(FakeClient):
+    def __init__(self):
+        super().__init__()
+        self.approved = []
+
+    def approve(self, job_id):
+        assert self.jobs[job_id]["status"] == "needs_approval"
+        self.approved.append(job_id)
+        self.jobs[job_id].update(status="pending", approved_by="harness")
+        return {"success": True}
+
+
+class AutoGitHub(FakeGitHub):
+    def __init__(self, events):
+        super().__init__()
+        self.events = events
+        self.restores = []
+
+        self.fail = False
+
+    def base_commit(self, repo, ref):
+        return "c" * 40
+
+    def restore_point(self, repo, sha, tag, checkout, bundle):
+        if self.fail:
+            raise RuntimeError("bundle verify failed")
+        self.events.append("restore")
+        self.restores.append((repo, sha, tag, checkout, bundle))
+        return {"tag": tag, "sha": sha, "bundle": str(bundle) if bundle else None}
+
+
+def auto_harness(tmp_path, activation=False):
+    h = setup_harness(tmp_path, activation)
+    events = []
+    client = AutoClient()
+    original = client.approve
+    client.approve = lambda job_id: (events.append("approve"), original(job_id))[1]
+    deployment = replace(h.deployment, auto_merge=AutoMerge(tmp_path / "backups", {"bitcadence": "C:/checkout"}))
+    return Harness(h.program, deployment, client, AutoGitHub(events)), events
+
+
+def reach_gate(h):
+    start_reviews(h)
+    pass_reviews(h)
+    h.advance()
+    return h.job_id("A", "merge")
+
+
+def test_auto_merge_records_restore_point_before_approving(tmp_path):
+    h, events = auto_harness(tmp_path)
+    gate = reach_gate(h)
+    assert h.client.jobs[gate]["requires_approval"] is True
+    states = h.advance()
+    assert states["A"].startswith("auto-approved for merge")
+    assert events == ["restore", "approve"]
+    repo, sha, tag, checkout, bundle = h.github.restores[0]
+    name = "A-pr17-" + "c" * 12
+    assert (repo, sha, tag, checkout) == ("example-labs/demo", "c" * 40, f"restore/test/{name}", "C:/checkout")
+    assert bundle == tmp_path / "backups" / "test" / f"{name}.bundle"
+    record = json.loads((tmp_path / "backups" / "test" / f"{name}.json").read_text(encoding="utf-8"))
+    assert record["sha"] == "c" * 40 and record["pr"] == 17 and record["head"] == FIRST_SHA
+    # Approved once: later passes report the normal gate state, then merged.
+    h.advance()
+    assert h.client.approved == [gate]
+    h.client.finish(gate)
+    h.github.pr = replace(h.github.pr, state="MERGED")
+    assert h.advance()["A"] == "merged"
+
+
+def test_auto_merge_holds_when_pr_moved_or_red(tmp_path):
+    h, events = auto_harness(tmp_path)
+    reach_gate(h)
+    h.github.pr = replace(h.github.pr, head="b" * 40)
+    assert h.advance()["A"] == "blocked: PR changed after review; auto-merge held"
+    h.github.pr = replace(h.github.pr, head=FIRST_SHA, green=False)
+    assert h.advance()["A"] == "waiting for green PR checks before auto-merge"
+    assert events == [] and h.client.approved == []
+
+
+def test_auto_merge_never_approves_activation_or_status(tmp_path):
+    h, events = auto_harness(tmp_path, activation=True)
+    start_reviews(h)
+    pass_reviews(h)
+    h.client.jobs[h.job_id("A", "build")]["output_payload"] = {
+        "result": json.dumps({"pr": 17, "head": FIRST_SHA, "evidence": ["readout"]})}
+    h.advance()
+    gate = h.job_id("A", "merge")
+    assert h.client.jobs[gate]["status"] == "needs_approval"
+    h.advance()
+    assert h.client.approved == [] and events == []
+
+
+def test_status_does_not_auto_approve(tmp_path):
+    h, events = auto_harness(tmp_path)
+    reach_gate(h)
+    h.status()
+    assert events == [] and h.client.approved == []
+
+
+def test_auto_merge_is_private_opt_in(tmp_path):
+    (tmp_path / "repos.toml").write_text(
+        '[repos.demo]\ngithub = "example-labs/demo"\ncheckout = "C:/checkout"\n', encoding="utf-8")
+    base = '[builders]\nbuilder = "b"\n[reviewers.alpha]\nrole = "r"\ninstance = "i"\n'
+    (tmp_path / "handoff.toml").write_text(base, encoding="utf-8")
+    assert load_deployment(tmp_path / "handoff.toml").auto_merge is None
+    (tmp_path / "handoff.toml").write_text(base + "[auto_merge]\nenabled = true\n", encoding="utf-8")
+    auto = load_deployment(tmp_path / "handoff.toml").auto_merge
+    assert auto.backups == tmp_path / "backups" and auto.checkouts == {"demo": "C:/checkout"}
+
+
+def test_failed_restore_point_holds_the_merge(tmp_path):
+    h, events = auto_harness(tmp_path)
+    reach_gate(h)
+    h.github.fail = True
+    assert h.advance()["A"].startswith("blocked: restore point failed")
+    assert h.client.approved == []
+
+
+def test_only_one_auto_merge_in_flight_per_repository(tmp_path):
+    h, events = auto_harness(tmp_path)
+    gate = reach_gate(h)
+    other = replace(h.program.packages["A"], id="C", depends=())
+    h.program.packages["C"] = other
+    for status in ("pending", "leased", "in_progress", "failed", "halted"):
+        h.client.jobs[h.job_id("C", "merge")] = {"id": h.job_id("C", "merge"), "status": status}
+        h._jobs.clear()
+        assert h._auto_merge(h.program.packages["A"], h.client.jobs[gate]) == \
+            "waiting for C to finish merging before auto-merge"
+    assert h.client.approved == []
+    h.client.jobs[h.job_id("C", "merge")]["status"] = "completed"
+    h._jobs.clear()
+    assert h._auto_merge(h.program.packages["A"], h.client.jobs[gate]).startswith("auto-approved")
