@@ -1,0 +1,25 @@
+name: Website
+
+on:
+  pull_request:
+    paths:
+      - 'website/**'
+      - 'design/website-v3/claims.toml'
+      - 'scripts/check_site.py'
+      - 'scripts/check_neutrality.py'
+      - 'tests/test_check_site.py'
+      - '.github/workflows/site.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Check static site
+        run: python scripts/check_site.py website
