@@ -483,8 +483,12 @@ def test_only_one_auto_merge_in_flight_per_repository(tmp_path):
     gate = reach_gate(h)
     other = replace(h.program.packages["A"], id="C", depends=())
     h.program.packages["C"] = other
-    h.client.jobs[h.job_id("C", "merge")] = {"id": h.job_id("C", "merge"), "status": "pending"}
-    h._jobs.clear()
-    assert h._auto_merge(h.program.packages["A"], h.client.jobs[gate]) == \
-        "waiting for C to finish merging before auto-merge"
+    for status in ("pending", "leased", "in_progress", "failed", "halted"):
+        h.client.jobs[h.job_id("C", "merge")] = {"id": h.job_id("C", "merge"), "status": status}
+        h._jobs.clear()
+        assert h._auto_merge(h.program.packages["A"], h.client.jobs[gate]) == \
+            "waiting for C to finish merging before auto-merge"
     assert h.client.approved == []
+    h.client.jobs[h.job_id("C", "merge")]["status"] = "completed"
+    h._jobs.clear()
+    assert h._auto_merge(h.program.packages["A"], h.client.jobs[gate]).startswith("auto-approved")
