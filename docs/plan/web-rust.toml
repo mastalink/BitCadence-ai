@@ -1,0 +1,178 @@
+# BitCadence build DAG: website v3 and Rust at the edges. Read by `bitcadence handoff` (package H-00).
+# Design: design/website-v3/BRIEF.md, docs/adr/0006-rust-at-the-edges.md.
+# Same rules as docs/plan/packages.toml: "bitcadence" is this public repository (invariant 13: neutral content only);
+# activation = true means production activation is gated by evidence + owner sign-off.
+
+[program]
+name = "website-v3-rust-edges"
+namespace = "c608498a-4aac-4d9d-947c-c1db562fb754"      # uuid5 namespace for deterministic job ids
+builder = { role = "codex", family = "gpt" }            # instance pinned in private config
+merge_gate = { role = "light", requires_approval = true }
+default_reviewers = ["claude", "gemini"]
+min_families = 2
+max_fix_rounds = 3
+commands = { py = "python -m pytest -q -o addopts=", rust = "cd desktop && cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace", neutral = "python scripts/check_neutrality.py --diff origin/main", site = "python scripts/check_site.py website" }
+
+# ----------------------------------------------------------------------------------------------- W: website v3
+[[wp]]
+id = "W-00"
+title = "Site check script: links, one version constant, released-claims map, private term list"
+stage = "W"
+repo = "bitcadence"
+depends = []
+scope = ["scripts/check_site.py: every internal link and anchor resolves; every external link is https; the version string appears only through one constant", "claims map: design/website-v3/claims.toml lists each page claim with the file or doc that proves it; the script fails on a claim with no proof", "reads the private competitor list beside the private denylist (~/.mco/deployment/); fails if any term appears in website/", "CI job on pull requests touching website/"]
+non_goals = ["changing website copy", "network calls in CI beyond the existing ones"]
+acceptance = ["{py} tests/test_check_site.py", "{site}", "{neutral}"]
+evidence = ["check_site output on current main (expected clean)"]
+fault_injection = ["a broken anchor fails", "a second hard-coded version string fails", "a claim without a proof entry fails", "a private term in alt text fails"]
+reviewers = ["claude", "gemini"]
+risk = "low"
+rollback = "revert commit"
+size = "S"
+
+[[wp]]
+id = "W-01"
+title = "Website v3 copy and sections per design/website-v3/BRIEF.md"
+stage = "W"
+repo = "bitcadence"
+depends = ["W-00"]
+scope = ["hero lede clause and positioning line", "Controls: Independent review card; Tamper-evident audit card replaces Append-only copy", "new Desktop, Plugins and For regulated teams sections", "NVIDIA NIM pill", "two FAQ entries", "nav Desktop anchor", "claims.toml entries for every new claim"]
+non_goals = ["bumping the version constant (W-03)", "desktop installer card (waits on R4-02)", "naming any competitor", "new frameworks or a build step"]
+acceptance = ["{site}", "{neutral}", "Lighthouse mobile on a local serve: LCP < 2 s, CLS < 0.05, accessibility 100 (report attached)"]
+evidence = ["desktop and mobile screenshots of each changed section", "Lighthouse report", "claims map with proofs"]
+fault_injection = ["prefers-reduced-motion: no animation runs", "fonts blocked: fallback stack renders without layout shift > 0.05"]
+reviewers = ["claude", "gemini"]
+risk = "low"
+rollback = "revert commit"
+size = "M"
+
+[[wp]]
+id = "W-02"
+title = "Website v3 assets: desktop screenshot and plugin trust diagram"
+stage = "W"
+repo = "bitcadence"
+depends = ["W-00"]
+scope = ["desktop Now screen capture from a demo profile with synthetic data only, 1440 px WebP with width/height", "inline SVG plugin trust diagram in brand tokens (manifest -> review -> approved hash -> run; changed -> paused in orange)", "alt text for both"]
+non_goals = ["video re-cut", "OG image change"]
+acceptance = ["{site}", "{neutral}", "image under 200 KB"]
+evidence = ["the asset files and a note of the demo profile used (synthetic)"]
+fault_injection = ["the neutrality check run against the screenshot's OCR text is clean"]
+reviewers = ["claude", "gemini"]
+risk = "low"
+rollback = "revert commit"
+size = "S"
+
+[[wp]]
+id = "W-03"
+title = "Release-gated publish: version constant, preview deploy, production deploy"
+stage = "W"
+repo = "bitcadence"
+depends = ["W-01", "W-02"]
+activation = true
+scope = ["bump the version constant only after the release tag exists and is marked Latest", "preview deploy on preview/<release> per website/README.md", "record the previous production deployment id for rollback", "production deploy after owner sign-off"]
+non_goals = ["deploying before the release tag exists"]
+acceptance = ["{site}", "release tag check: gh release view <tag> --json isLatest reports true", "preview checked on desktop and mobile; install links return 200"]
+evidence = ["preview URL", "previous production deployment id", "link check output against the preview"]
+fault_injection = ["release tag missing -> package stops at the approval job with a clear message"]
+reviewers = ["claude", "gemini"]
+risk = "medium"
+rollback = "roll back to the recorded deployment id in Cloudflare Pages"
+size = "S"
+
+# ----------------------------------------------------------------------------------------------- RS: Rust at the edges
+[[wp]]
+id = "RS-01"
+title = "Audit chain spec and shared test vectors"
+stage = "RS"
+repo = "bitcadence"
+depends = []
+scope = ["docs/architecture/AUDIT-CHAIN.md: canonical JSON, per-job chain, genesis hash, included/excluded columns, optional HMAC, export format", "tests/vectors/audit_chain/*.json generated from src/mco/orchestrator/audit.py: valid chains, a broken link, a reordered event, a bad HMAC, unicode and number edge cases", "a Python test that the vectors match the live implementation"]
+non_goals = ["changing how events are written"]
+acceptance = ["{py} tests/test_audit_vectors.py tests/test_audit.py tests/test_tamper_evident_audit.py", "{neutral}"]
+evidence = ["vector count by case", "spec reviewed by 2 families"]
+fault_injection = ["editing one byte of a valid vector makes the Python verifier fail it"]
+reviewers = ["claude", "gemini"]
+risk = "low"
+rollback = "revert commit"
+size = "S"
+
+[[wp]]
+id = "RS-02"
+title = "bcd-verify: standalone Rust audit verifier"
+stage = "RS"
+repo = "bitcadence"
+depends = ["RS-01"]
+scope = ["desktop/crates/bcd-verify: library + CLI, joins the desktop workspace", "verifies exported chains and evidence bundles against the RS-01 spec; exit 0 valid, 1 broken (with the first bad event), 2 usage", "no shared code with the Python writer; no network; reads files only", "`mco audit export <job_id>` writes the export format if it does not exist yet"]
+non_goals = ["writing or repairing events", "desktop UI for verification (later)"]
+acceptance = ["{rust}", "cargo run -p bcd-verify -- tests/vectors/audit_chain passes every vector with the expected verdict", "{py} tests/test_audit_export.py", "{neutral}"]
+evidence = ["vector results table: Python verdict vs Rust verdict, all equal", "binary size per platform"]
+fault_injection = ["truncated file -> exit 2, no panic", "100 MB export verifies in bounded memory", "cargo fuzz target on the parser runs 10 minutes without a crash"]
+reviewers = ["claude", "gemini"]
+risk = "low"
+rollback = "revert commit"
+size = "M"
+
+[[wp]]
+id = "RS-03"
+title = "bcd-watchdog: Rust external watchdog at parity with ops/watchdog"
+stage = "RS"
+repo = "bitcadence"
+depends = []
+scope = ["desktop/crates/bcd-watchdog: same config JSON, same alert kinds and transports (stdout, webhook), same daily digest", "shared fixtures: ops/watchdog/tests fixtures run against both implementations in CI", "Python watchdog stays the documented default"]
+non_goals = ["changing alert semantics", "making Rust the default (RS-04)"]
+acceptance = ["{rust}", "{py} ops/watchdog/tests", "parity script: both implementations produce identical alert JSON for every fixture", "{neutral}"]
+evidence = ["parity report", "a 24 h side-by-side run against an isolated runtime directory: identical alerts"]
+fault_injection = ["stale heartbeat -> alert", "unreadable monitoring data -> plugin-monitoring-invalid", "webhook unreachable -> bounded retry, no hang"]
+reviewers = ["claude", "gemini"]
+risk = "medium"
+rollback = "revert commit"
+size = "M"
+
+[[wp]]
+id = "RS-04"
+title = "Make bcd-watchdog the default on the watchdog node"
+stage = "RS"
+repo = "bitcadence"
+depends = ["RS-03"]
+activation = true
+scope = ["docs switch the default; Python watchdog documented as fallback for one release", "deployment steps stay in private config"]
+non_goals = ["removing the Python watchdog"]
+acceptance = ["{neutral}", "7-day side-by-side run with zero alert differences"]
+evidence = ["7-day parity log summary"]
+fault_injection = ["binary missing on the node -> documented fallback works"]
+reviewers = ["claude", "gemini"]
+risk = "medium"
+rollback = "re-enable the Python watchdog schedule"
+size = "S"
+
+[[wp]]
+id = "RS-05"
+title = "Core performance budgets: claim, append, approval-view"
+stage = "RS"
+repo = "bitcadence"
+depends = []
+scope = ["extend bench/ with load tests for lease_next, hash-chained event append and approval-view reads on LocalStore and Postgres", "budgets file set by the owner; CI job reports against it (non-blocking at first)"]
+non_goals = ["optimizing anything", "any Rust in the core (a failed budget opens a new ADR instead)"]
+acceptance = ["{py} tests/test_bench_budgets.py", "bench report on a reference machine profile (synthetic name)"]
+evidence = ["p50/p95/p99 per operation at 1, 10 and 100 concurrent workers"]
+fault_injection = ["a deliberately slowed append shows as a budget failure"]
+reviewers = ["claude", "gemini"]
+risk = "low"
+rollback = "revert commit"
+size = "M"
+
+[[wp]]
+id = "RS-06"
+title = "bcd-launch: Rust bootstrap launcher behind the DECISIONS lifecycle table"
+stage = "RS"
+repo = "bitcadence"
+depends = []
+scope = ["desktop/crates/bcd-launch: the single OS bootstrap entry; finds and health-checks the venv, starts `runtime run`, single instance via the user-SID mutex", "exit codes and the 3-retry, one-minute rule exactly as DECISIONS §4", "src/mco/runtime/bootstrap.py remains the fallback entry"]
+non_goals = ["supervising children (agentd does that)", "installer work (R4-02)"]
+acceptance = ["{rust}", "{py} tests/test_bootstrap.py", "lifecycle table test: each row reproduced against a fake runtime"]
+evidence = ["lifecycle table results", "Windows run without a console window"]
+fault_injection = ["broken venv -> clear bootstrap-status error, non-zero exit", "duplicate start -> exit 3 manual / 0 at task boundary", "runtime crash 4 times -> stops retrying"]
+reviewers = ["claude", "gemini"]
+risk = "medium"
+rollback = "point the bootstrap entry back at bootstrap.py"
+size = "M"
