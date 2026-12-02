@@ -546,7 +546,7 @@ class Harness:
             if other.id == wp.id or other.repo != wp.repo:
                 continue
             pending = self._job(self.job_id(other.id, "merge"))
-            if pending is not None and pending.get("status") in {"pending", "leased", "running"}:
+            if pending is not None and pending.get("status") not in {"completed", "rejected", "cancelled", "needs_approval"}:
                 return f"waiting for {other.id} to finish merging before auto-merge"
         if not all(_SAFE_NAME.fullmatch(n) and ".." not in n for n in (self.program.name, wp.id)):
             return "blocked: program or package name is not safe for a restore tag"
