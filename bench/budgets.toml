@@ -1,0 +1,35 @@
+# Core performance budgets (package RS-05, ADR 0006). The owner sets these numbers.
+# status = "proposed": starting values from the builder, about three times a first reference run, not yet
+# confirmed. Change status to "owner" when you set them. A miss never means "optimize here": it opens an ADR.
+# Any key must name a result field; the result has to be at or below it. Failed calls always count as a miss.
+status = "proposed"
+
+[local.lease_next]
+c1 = { p95_ms = 150, p99_ms = 250, empty = 0 }
+c10 = { p95_ms = 500, p99_ms = 800, empty = 0 }
+c100 = { p95_ms = 12000, p99_ms = 20000, empty = 0 }
+
+[local.event_append]
+c1 = { p95_ms = 25, p99_ms = 50 }
+c10 = { p95_ms = 100, p99_ms = 150 }
+c100 = { p95_ms = 1000, p99_ms = 1500 }
+
+[local.approval_view]
+c1 = { p95_ms = 50, p99_ms = 100 }
+c10 = { p95_ms = 150, p99_ms = 250 }
+c100 = { p95_ms = 1800, p99_ms = 2500 }
+
+[postgres.lease_next]
+c1 = { p95_ms = 150, p99_ms = 250, empty = 0 }
+c10 = { p95_ms = 500, p99_ms = 800, empty = 0 }
+c100 = { p95_ms = 12000, p99_ms = 20000, empty = 0 }
+
+[postgres.event_append]
+c1 = { p95_ms = 25, p99_ms = 50 }
+c10 = { p95_ms = 100, p99_ms = 150 }
+c100 = { p95_ms = 1000, p99_ms = 1500 }
+
+[postgres.approval_view]
+c1 = { p95_ms = 50, p99_ms = 100 }
+c10 = { p95_ms = 150, p99_ms = 250 }
+c100 = { p95_ms = 1800, p99_ms = 2500 }
