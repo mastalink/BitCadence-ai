@@ -22,40 +22,7 @@ DESCRIPTION = "BitCadence managed runtime bootstrap for"
 RESTART_COUNT = 3
 RESTART_INTERVAL = 60
 STABILITY_WINDOW_SECONDS = 10 * 60
-POWERSHELL = r"""
-$ErrorActionPreference = 'Stop'
-[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-$service = New-Object -ComObject Schedule.Service
-$service.Connect()
-$root = $service.GetFolder('\')
-$name = $env:BITCADENCE_BOOTSTRAP_TASK
-$operation = $env:BITCADENCE_BOOTSTRAP_OPERATION
-if ($env:BITCADENCE_BOOTSTRAP_XML) {
-    $xml = [IO.File]::ReadAllText($env:BITCADENCE_BOOTSTRAP_XML)
-    # TASK_CREATE (2) fails on a name collision. TASK_LOGON_INTERACTIVE_TOKEN is 3.
-    $task = $root.RegisterTask($name, $xml, 2, $env:BITCADENCE_BOOTSTRAP_SID, $null, 3, $null)
-    [Console]::Write($task.Xml)
-} else {
-    try { $task = $root.GetTask($name) }
-    catch [System.IO.FileNotFoundException] { exit 0 }
-    if ($task.Definition.RegistrationInfo.Description -cne $env:BITCADENCE_BOOTSTRAP_DESCRIPTION) {
-        throw 'Refusing to operate on a task without the BitCadence bootstrap ownership marker.'
-    }
-    if ($env:BITCADENCE_BOOTSTRAP_COMMAND -and
-        $task.Definition.Actions.Item(1).Path -ine $env:BITCADENCE_BOOTSTRAP_COMMAND) {
-        throw 'This Windows task belongs to a different BitCadence installation.'
-    }
-    if ($operation -eq 'status') {
-        [Console]::Write((@{state = [int]$task.State; last_result = $task.LastTaskResult} | ConvertTo-Json -Compress))
-    } elseif ($operation -eq 'start') {
-        $null = $task.Run($null)
-        [Console]::Write('started')
-    } else {
-        if ($task.State -eq 4) { $task.Stop(0) }
-        $root.DeleteTask($name, 0)
-    }
-}
-"""
+TASK_SCRIPT = Path(__file__).with_name("bootstrap-task.ps1")
 
 
 def task_name(sid: str) -> str:
@@ -94,7 +61,7 @@ def _scheduler(
     if os.name != "nt":
         raise RuntimeError("Runtime bootstrap registration is available only on Windows.")
     result = subprocess.run(
-        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", POWERSHELL],
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(TASK_SCRIPT)],
         env=dict(os.environ, BITCADENCE_BOOTSTRAP_TASK=name, BITCADENCE_BOOTSTRAP_SID=sid,
                  BITCADENCE_BOOTSTRAP_XML=str(xml) if xml is not None else "",
                  BITCADENCE_BOOTSTRAP_OPERATION=operation,

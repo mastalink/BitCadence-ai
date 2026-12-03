@@ -88,7 +88,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-mco = ["static/*.html", "static/app/*.html", "static/app/assets/*", "migrations/*.sql"]
+mco = ["static/*.html", "static/app/*.html", "static/app/assets/*", "migrations/*.sql", "runtime/*.ps1"]
 
 [tool.pytest.ini_options]
 minversion = "6.0"

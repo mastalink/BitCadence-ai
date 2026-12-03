@@ -8,12 +8,15 @@ from pathlib import Path
 import sys
 import time
 
-from . import bootstrap, cli
-from .control import ControlError
-from .paths import heartbeat_process_alive, read_heartbeat
+import psutil
+
+from mco.runtime import bootstrap, cli
+from mco.runtime.control import ControlError
+from mco.runtime.paths import heartbeat_process_alive, read_heartbeat
 
 # Task Scheduler's TASK_STATE_QUEUED and TASK_STATE_RUNNING.
 ACTIVE_TASK_STATES = {2, 4}
+FOREIGN_TASK = "The sign-in task belongs to a different BitCadence installation."
 
 
 def task_status(pythonw: Path) -> dict | None:
@@ -21,20 +24,36 @@ def task_status(pythonw: Path) -> dict | None:
     return json.loads(status) if status else None
 
 
+def owns_heartbeat(beat: dict | None, pythonw: Path) -> bool:
+    if not beat:
+        return False
+    try:
+        process = psutil.Process(int(beat["pid"]))
+        if process.create_time() != float(beat["process_created"]):
+            return False
+        return Path(process.exe()) == pythonw.with_name("python.exe")
+    except (KeyError, TypeError, ValueError, OSError, psutil.Error):
+        return False
+
+
 def remove(pythonw: Path, *, upgrading: bool) -> None:
     task = task_status(pythonw)
     if task is None:
         return
+    if task.get("foreign"):
+        if upgrading:
+            raise RuntimeError(FOREIGN_TASK)
+        return
     paths = cli._paths()
     beat = read_heartbeat(paths)
-    if heartbeat_process_alive(beat):
+    if owns_heartbeat(beat, pythonw):
         operation = "upgrade" if upgrading else "stop"
         cli._call("POST", f"/v1/runtime/{operation}", beat)
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
             task = task_status(pythonw)
-            if task is None:
-                raise RuntimeError("The runtime task disappeared while stopping.")
+            if task is None or task.get("foreign"):
+                raise RuntimeError("The runtime task changed while stopping.")
             if task["state"] not in ACTIVE_TASK_STATES and not heartbeat_process_alive(beat):
                 if task["last_result"] != 0:
                     raise RuntimeError(f"The runtime task exited with code {task['last_result']}.")
@@ -56,6 +75,9 @@ def main() -> int:
     pythonw = Path(sys.executable).with_name("pythonw.exe")
     try:
         if args.operation == "install":
+            task = task_status(pythonw)
+            if task and task.get("foreign"):
+                raise RuntimeError(FOREIGN_TASK)
             paths = cli._paths()
             if heartbeat_process_alive(read_heartbeat(paths)):
                 raise RuntimeError("Stop the existing runtime before installing the Windows bootstrap.")
