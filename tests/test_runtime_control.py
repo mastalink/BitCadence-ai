@@ -49,6 +49,7 @@ AUTH = {"Authorization": "Bearer control-secret"}
 @pytest.mark.parametrize("method,path", [
     ("get", "/v1/runtime"),
     ("post", "/v1/runtime/stop"),
+    ("post", "/v1/runtime/upgrade"),
     ("post", "/v1/runtime/maintenance"),
     ("post", "/v1/runtime/rollback"),
 ])
@@ -72,6 +73,17 @@ def test_status_maintenance_stop_and_rollback(running):
     assert off["state"] == "running" and len(runtime.adapter.alive()) == 3
     assert client.post("/v1/runtime/stop", headers=AUTH).json() == {"stopping": True}
     assert runtime.stop_reason == "control API"
+
+
+def test_upgrade_drains_children_and_records_successful_exit(running):
+    from mco.runtime.paths import observed_state, read_heartbeat
+
+    runtime, client = running
+    assert client.post("/v1/runtime/upgrade", headers=AUTH).json() == {"upgrading": True}
+    assert client.post("/v1/runtime/maintenance", headers=AUTH, json={"enabled": False}).status_code == 409
+    assert observed_state(read_heartbeat(runtime.paths)) == "upgrading"
+    assert client.post("/v1/runtime/stop", headers=AUTH).status_code == 200
+    assert runtime.exit_state == "upgrading"
 
 
 def test_replacing_the_config_over_the_api_keeps_the_services(running):

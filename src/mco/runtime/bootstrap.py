@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 
 from mco.agentd.tokens import current_user_sid
 
-from .paths import BOOTSTRAP_STATUS_FILE, RuntimePaths, atomic_write
+from .paths import BOOTSTRAP_STATUS_FILE, HEARTBEAT_FILE, RuntimePaths, atomic_write, read_json_object
 
 
 NAMESPACE = "http://schemas.microsoft.com/windows/2004/02/mit/task"
@@ -29,6 +29,7 @@ $service = New-Object -ComObject Schedule.Service
 $service.Connect()
 $root = $service.GetFolder('\')
 $name = $env:BITCADENCE_BOOTSTRAP_TASK
+$operation = $env:BITCADENCE_BOOTSTRAP_OPERATION
 if ($env:BITCADENCE_BOOTSTRAP_XML) {
     $xml = [IO.File]::ReadAllText($env:BITCADENCE_BOOTSTRAP_XML)
     # TASK_CREATE (2) fails on a name collision. TASK_LOGON_INTERACTIVE_TOKEN is 3.
@@ -38,10 +39,21 @@ if ($env:BITCADENCE_BOOTSTRAP_XML) {
     try { $task = $root.GetTask($name) }
     catch [System.IO.FileNotFoundException] { exit 0 }
     if ($task.Definition.RegistrationInfo.Description -cne $env:BITCADENCE_BOOTSTRAP_DESCRIPTION) {
-        throw 'Refusing to remove a task without the BitCadence bootstrap ownership marker.'
+        throw 'Refusing to operate on a task without the BitCadence bootstrap ownership marker.'
     }
-    if ($task.State -eq 4) { $task.Stop(0) }
-    $root.DeleteTask($name, 0)
+    if ($env:BITCADENCE_BOOTSTRAP_COMMAND -and
+        $task.Definition.Actions.Item(1).Path -ine $env:BITCADENCE_BOOTSTRAP_COMMAND) {
+        throw 'This Windows task belongs to a different BitCadence installation.'
+    }
+    if ($operation -eq 'status') {
+        [Console]::Write((@{state = [int]$task.State; last_result = $task.LastTaskResult} | ConvertTo-Json -Compress))
+    } elseif ($operation -eq 'start') {
+        $null = $task.Run($null)
+        [Console]::Write('started')
+    } else {
+        if ($task.State -eq 4) { $task.Stop(0) }
+        $root.DeleteTask($name, 0)
+    }
 }
 """
 
@@ -76,13 +88,17 @@ def task_xml(name: str, sid: str, pythonw: Path, argv: list[str], cwd: Path) -> 
     return ET.tostring(task, encoding="unicode", xml_declaration=False)
 
 
-def _scheduler(name: str, sid: str, xml: Path | None = None) -> str:
+def _scheduler(
+    name: str, sid: str, xml: Path | None = None, *, operation: str = "remove", command: Path | None = None,
+) -> str:
     if os.name != "nt":
         raise RuntimeError("Runtime bootstrap registration is available only on Windows.")
     result = subprocess.run(
         ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", POWERSHELL],
         env=dict(os.environ, BITCADENCE_BOOTSTRAP_TASK=name, BITCADENCE_BOOTSTRAP_SID=sid,
                  BITCADENCE_BOOTSTRAP_XML=str(xml) if xml is not None else "",
+                 BITCADENCE_BOOTSTRAP_OPERATION=operation,
+                 BITCADENCE_BOOTSTRAP_COMMAND=str(command) if command is not None else "",
                  BITCADENCE_BOOTSTRAP_DESCRIPTION=f"{DESCRIPTION} {sid}"),
         stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace",
         creationflags=subprocess.CREATE_NO_WINDOW, timeout=30,
@@ -132,11 +148,20 @@ def install_bootstrap(paths: RuntimePaths, export: Path | None = None) -> Path:
     return export
 
 
-def uninstall_bootstrap() -> None:
+def uninstall_bootstrap(*, command: Path | None = None) -> None:
     if os.name != "nt":
         raise RuntimeError("Runtime bootstrap registration is available only on Windows.")
     sid = current_user_sid()
-    unregister_task(task_name(sid), sid)
+    if command is None:
+        unregister_task(task_name(sid), sid)
+    else:
+        _scheduler(task_name(sid), sid, command=command)
+
+
+def installed_task(operation: str, pythonw: Path) -> str:
+    """Operate on the task only if its action points to this bundled interpreter."""
+    sid = current_user_sid()
+    return _scheduler(task_name(sid), sid, operation=operation, command=pythonw)
 
 
 def write_bootstrap_status(runtime_dir: Path, state: str, timestamp: float, restarts: int) -> None:
@@ -176,6 +201,10 @@ def launch_runtime(argv: list[str], cwd: Path, runtime_dir: Path, *, source: Pat
             finished = datetime.now(timezone.utc)
             if code in {EXIT_STOPPED, EXIT_ALREADY_RUNNING}:
                 state = "stopped" if code == EXIT_STOPPED else "observing"
+                heartbeat = read_json_object(runtime_dir / HEARTBEAT_FILE) or {}
+                if code == EXIT_STOPPED and heartbeat.get("pid") == child.pid and heartbeat.get("state") == "upgrading":
+                    state = "upgrading"
+                    log.write(f"{finished.isoformat(timespec='seconds')} Runtime exited 0 for upgrade.\n")
                 write_bootstrap_status(runtime_dir, state, finished.timestamp(), restarts)
                 return EXIT_STOPPED
             if elapsed > STABILITY_WINDOW_SECONDS:

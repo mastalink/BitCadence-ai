@@ -1,0 +1,13 @@
+.first-run {
+  width: min(28rem, calc(100vw - 1.5rem));
+  max-height: calc(100vh - 1.5rem);
+  padding: 1.5rem;
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.first-run::backdrop { background: rgb(0 0 0 / 0.55); }
+.first-run h2 { font: 300 1.75rem var(--serif); }
+.first-run h2:focus { outline: none; }
+.first-run .row { justify-content: flex-end; margin-top: 1.25rem; }

@@ -44,6 +44,7 @@ export function sample() {
 }
 
 export type Mock = {
+  installed?: boolean;
   runtime?: { state: string; stop_active: boolean; maintenance: boolean };
   data?: ReturnType<typeof sample>;
   /** The push channel fails until a test brings it up. */
@@ -90,6 +91,7 @@ export async function open(page: Page, hash = "", mock: Mock = {}) {
     win.__TAURI_INTERNALS__ = {
       invoke: async (cmd: string, args: { enabled?: boolean; jobId?: string; plugin?: string; session?: number }) => {
         win.calls.push([cmd, args]);
+        if (cmd === "report_first_paint") return mock.installed === true;
         if (mock.herdr && cmd.startsWith("cockpit_")) {
           if (cmd === "cockpit_status") return { available: true, session: "example" };
           if (cmd === "cockpit_panes") {
@@ -185,7 +187,7 @@ export async function open(page: Page, hash = "", mock: Mock = {}) {
     };
   }, mock);
   await page.goto(`/${hash}`);
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  if (!mock.installed) await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }
 
 export const calls = (page: Page) => page.evaluate(() => (window as unknown as Win).calls);

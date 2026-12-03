@@ -4,6 +4,21 @@ import { check as keep, expectAccessible, THEMES, WIDTHS } from "./support";
 
 const stopped = { runtime: { state: "running", stop_active: true, maintenance: false } };
 
+test("the first-run wizard checks the installed runtime and remembers completion", async ({ page }) => {
+  await open(page, "", { installed: true, runtime: { state: "running", stop_active: false, maintenance: false } });
+  const guide = page.getByRole("dialog");
+  await expect(guide.getByRole("heading", { name: "Welcome to BitCadence" })).toBeVisible();
+  await expectAccessible(page, "first run welcome");
+  await guide.getByRole("button", { name: "Continue" }).click();
+  await expect(guide.getByRole("heading", { name: "Background runtime" })).toBeFocused();
+  await expect(guide.getByRole("status")).toHaveText("Runtime connected.");
+  await guide.getByRole("button", { name: "Open BitCadence" }).click();
+  await expect(guide).toHaveCount(0);
+  await page.reload();
+  await expect.poll(async () => (await calls(page)).some(([name]) => name === "report_first_paint")).toBe(true);
+  await expect(guide).toHaveCount(0);
+});
+
 for (const width of WIDTHS) {
   for (const theme of THEMES) {
     test(`accessible at ${width} in ${theme}`, async ({ page }, info) => {

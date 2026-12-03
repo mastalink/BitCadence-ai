@@ -96,13 +96,13 @@ def heartbeat_process_alive(beat: dict[str, object] | None) -> bool:
 def observed_state(beat: dict[str, object] | None, *, now: float | None = None) -> str:
     """The state a client or watchdog should believe.
 
-    ``stopped`` and ``crashed`` are final words written on the way out. Any other state is only believed while its
+    ``stopped``, ``upgrading`` and ``crashed`` can be written on the way out. Any other state is only believed while its
     writer is alive and recent; otherwise it is ``dead`` (process gone) or ``stale`` (alive but silent: a hang).
     """
     if beat is None:
         return "never-started"
     state = str(beat.get("state", "unknown"))
-    if state in {"stopped", "crashed"}:
+    if state in {"stopped", "upgrading", "crashed"}:
         return state
     if not heartbeat_process_alive(beat):
         return "dead"

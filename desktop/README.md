@@ -157,3 +157,26 @@ python tests/smoke_windows.py target/release/bitcadence-desktop.exe
 The smoke test captures `--self-test` stdout and checks for the offline screen in a fresh profile. It verifies the executable's GUI subsystem and observes both launches for unexpected child processes and visible console windows. The normal launch stays open for 60 seconds. Run in an interactive Windows session with WebView2 installed.
 
 For UI-only development run `pnpm dev` from `ui/`.
+
+## Install on Windows
+
+Run the Windows x64 setup executable while signed in as the user who will run BitCadence. Setup installs the
+desktop and a private Python runtime under your local app data, starts the runtime, and registers its single
+Windows sign-in task. Keep the runtime's config, data, and logs under `~/.mco`. The first launch walks through
+checking the background runtime. The desktop can be closed while the runtime works.
+
+- For a silent install, run `<setup.exe> /S`. For an interactive in-place upgrade, keep the existing
+  installation when the setup wizard offers that choice. Close the desktop before replacing it.
+- An in-place upgrade asks the running runtime to drain its children, waits for the scheduled task to report
+  exit code 0, replaces the bundle, then starts the task again. A task registered from a separate Python
+  installation must be stopped and removed with that installation's runtime commands before migrating.
+- To roll back, uninstall BitCadence Desktop from Windows Settings and install the previous approved bundle
+  or restore the previous standalone bootstrap. Use `uninstall.exe /S` for unattended removal. Leave the
+  interactive app-data checkbox unchecked to retain desktop preferences. The runtime data and configuration
+  stay under `~/.mco`.
+
+The **Windows installer** workflow runs the install, self-test, running-runtime upgrade, and uninstall drill on
+clean Windows runners. The **Prepare desktop release** workflow runs manually from `main` and retains the
+unsigned setup executable, CycloneDX SBOM, and SHA-256 manifest as one Actions artifact. The SBOM inventories
+staged Python dependencies plus the Rust and JavaScript dependency locks. Python itself is pinned and
+checksum-verified in `build-installer.ps1`. The signing hook in the workflow stays disabled pending G4.

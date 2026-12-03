@@ -132,6 +132,7 @@ class Runtime:
         )
         self.started_at = time.time()
         self.stop_reason: str | None = None
+        self.exit_state = "stopped"
         self._state_lock = threading.RLock()
         self._next_heartbeat = 0.0
         self._last_reported: tuple[object, ...] | None = None
@@ -213,9 +214,11 @@ class Runtime:
             self.note(f"maintenance {'on' if enabled else 'off'}")
             self.write_heartbeat()
 
-    def request_stop(self, reason: str) -> None:
+    def request_stop(self, reason: str, *, upgrading: bool = False) -> None:
         """A deliberate stop: the only way to exit 0."""
-        self.stop_reason = self.stop_reason or reason
+        if self.stop_reason is None:
+            self.stop_reason = reason
+            self.exit_state = "upgrading" if upgrading else "stopped"
         self._stop.set()
 
     # -- lifecycle ----------------------------------------------------------
@@ -331,7 +334,7 @@ class Runtime:
             self._finish("crashed", f"crashed: {type(exc).__name__}: {exc}", owner=self.supervisor._started)
             return EXIT_CRASH
         else:
-            self._finish("stopped", f"stopped on request ({self.stop_reason})", owner=True)
+            self._finish(self.exit_state, f"{self.exit_state} on request ({self.stop_reason})", owner=True)
             return EXIT_STOPPED
         finally:
             for number, previous in restore:
