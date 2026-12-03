@@ -31,14 +31,24 @@ def read_runtime(runtime):
 def task_path():
     script = r"""
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-$task = Get-ScheduledTask -TaskName "BitCadence Runtime $sid" -TaskPath '\' -ErrorAction SilentlyContinue
-if ($task) { $task.Actions.Execute }
+$service = New-Object -ComObject Schedule.Service
+$service.Connect()
+$root = $service.GetFolder('\')
+try { $task = $root.GetTask("BitCadence Runtime $sid") }
+catch [System.IO.FileNotFoundException] { exit 0 }
+[Console]::Write($task.Definition.Actions.Item(1).Path)
 """
-    return subprocess.check_output(
+    result = subprocess.run(
         ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
-        text=True, timeout=15,
-    ).strip()
+        capture_output=True, encoding="utf-8", errors="replace", timeout=15,
+    )
+    if result.returncode:
+        print(f"Task Scheduler probe stdout:\n{result.stdout}", file=sys.stderr, flush=True)
+        print(f"Task Scheduler probe stderr:\n{result.stderr}", file=sys.stderr, flush=True)
+        result.check_returncode()
+    return result.stdout.strip()
 
 
 def run(*args, **kwargs):
