@@ -109,10 +109,14 @@ def main():
         finally:
             if uninstaller.is_file():
                 # Running a copied uninstaller with _?= keeps the actual exit code and
-                # lets NSIS delete the installed file. This argument must be last.
+                # lets NSIS delete the installed file. NSIS reads _?= as the
+                # unquoted remainder of the raw Windows command line.
                 copy = Path(directory) / "uninstall.exe"
                 shutil.copyfile(uninstaller, copy)
-                run(copy, "/S", f"_?={install_dir}")
+                subprocess.run(
+                    f'"{copy}" /S _?={install_dir}', executable=copy,
+                    check=True, timeout=160,
+                )
 
     assert not task_path(), "Silent uninstall left the per-user scheduled task registered."
     assert not desktop.exists() and not pythonw.exists() and not uninstaller.exists()
