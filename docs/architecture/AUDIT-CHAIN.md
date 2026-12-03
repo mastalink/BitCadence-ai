@@ -148,7 +148,12 @@ cargo run --manifest-path desktop/Cargo.toml -p bcd-verify -- tests/vectors/audi
 The CLI accepts `--key-file FILE` with the exact UTF-8 key bytes, including any trailing newline.
 The verifier reads local files and prints a JSON report for each document. Exit 0 means the chain is intact.
 Exit 1 means a broken chain or failed checkpoint, with the first bad event and a reason where applicable.
-Exit 2 means invalid usage, an unreadable file, or malformed JSON. Directory mode compares each Rust verdict
+Exit 2 means invalid usage, an unreadable file, or malformed JSON.
+
+Exit 0 does **not** mean the events belong to the job the export names (see "What the chain does not prove").
+A caller that relies on job identity must require `observed_job_id` to be null or equal to `job_id` and
+`mixed_job_ids` to be false, or supply a signed checkpoint with the key. When that comparison fails, the CLI
+also writes a warning to stderr; the verdict and exit code are unchanged. Directory mode compares each Rust verdict
 against the corresponding RS-01 vector's full expected Python verdict and exits 0 when they all match.
 
 The gateway's evidence JSON envelope and its extracted `audit-trail.json` are also accepted. The verifier

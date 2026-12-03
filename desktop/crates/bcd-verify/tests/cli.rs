@@ -39,3 +39,28 @@ fn broken_chain_reports_the_first_event_and_truncation_is_usage() {
     std::fs::remove_file(&path).unwrap();
     assert_eq!(output.status.code(), Some(2));
 }
+
+#[test]
+fn foreign_job_id_warns_without_changing_the_verdict() {
+    let source = std::fs::read(vectors().join("valid_single.json")).unwrap();
+    let vector: serde_json::Value = serde_json::from_slice(&source).unwrap();
+    let mut export = vector["export"].clone();
+    let path = std::env::temp_dir().join(format!("bcd-verify-job-{}.json", std::process::id()));
+    let cli = |export: &serde_json::Value| {
+        std::fs::write(&path, export.to_string()).unwrap();
+        Command::new(env!("CARGO_BIN_EXE_bcd-verify"))
+            .arg(&path)
+            .output()
+            .unwrap()
+    };
+    let matching = cli(&export);
+    export["job_id"] = "another-job".into();
+    let foreign = cli(&export);
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(matching.status.code(), Some(0), "{matching:?}");
+    assert!(matching.stderr.is_empty(), "{matching:?}");
+    assert_eq!(foreign.status.code(), Some(0), "{foreign:?}");
+    assert!(String::from_utf8(foreign.stderr)
+        .unwrap()
+        .contains("does not check job identity"));
+}

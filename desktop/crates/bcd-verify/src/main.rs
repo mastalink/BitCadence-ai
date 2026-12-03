@@ -85,6 +85,16 @@ fn run() -> Result<bool, Box<dyn std::error::Error>> {
     let report = verify(File::open(&input)?, key.as_deref().map(str::as_bytes))
         .map_err(|error| format!("{}: {error}", input.display()))?;
     println!("{}", serde_json::to_string(&report)?);
+    // RS-01 does not bind rows to the document's job_id, so this never changes the verdict.
+    for chain in &report.chains {
+        let other = chain.observed_job_id.as_ref();
+        if chain.mixed_job_ids || other.is_some_and(|id| *id != chain.job_id) {
+            eprintln!(
+                "bcd-verify: warning: events carry a job_id other than {:?}; the exit code does not check job identity",
+                chain.job_id
+            );
+        }
+    }
     Ok(report.ok)
 }
 
