@@ -176,3 +176,59 @@ test("the web build offers no machine controls", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Desktop only" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Stop runtime|maintenance/ })).toHaveCount(0);
 });
+
+test("Ask previews and edits a plan before creating any work", async ({ page, request }) => {
+  const title = "Summarize the test notes";
+  const started: unknown[] = [];
+  page.on("request", (outgoing) => {
+    if (outgoing.url().endsWith("/api/ask/start")) started.push(outgoing.postDataJSON());
+  });
+
+  await open(page, "#/ask");
+  await page.getByLabel("What should happen?").fill(title);
+  await page.getByRole("button", { name: "Draft a plan" }).click();
+  await expect(page.getByRole("heading", { name: "Here’s the plan" })).toBeVisible();
+  await page.getByRole("button", { name: "Always ask me at the end" }).click();
+  await expect(page.getByRole("button", { name: "Always ask me at the end" })).toHaveAttribute("aria-pressed", "true");
+  expect(started).toEqual([]);
+
+  await page.getByRole("button", { name: "Approve and start" }).click();
+  await expect(page.getByRole("heading", { name: "Approved. Starting now." })).toBeVisible();
+  expect(started).toEqual([{ request: title, role: "claude", remove: [], ask_at_end: true, repeat: "" }]);
+  const jobs = await (await request.get("/api/jobs", { headers: AUTH })).json();
+  expect(jobs.some((job: { title: string }) => /summarize the test notes/i.test(job.title))).toBe(true);
+});
+
+test("Score Live follows a running job and shows future stages", async ({ page, request }) => {
+  const created = await request.post("/api/jobs", {
+    headers: AUTH,
+    data: {
+      title: "Draft the Score report",
+      description: "Collect the figures for the report.",
+      target_agent_role: "writer",
+      input_payload: { score: { run_id: "report-run", score_id: "report" } },
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const { job } = await created.json();
+  await page.route("**/api/score/autonomy/runs/report-run", (route) => route.fulfill({
+    json: {
+      title: "Weekly report",
+      status: "running",
+      partial: true,
+      tasks: [{ id: "draft", title: "Draft" }, { id: "finish", title: "Finish", on_reject: "draft" }],
+      dispatch: [{ task: "draft", phase: "review", job_id: job.id, status: "accepted" }],
+      jobs: [{ id: job.id, title: job.title, status: "in_progress", input_payload: { score: { attempt: 2 } } }],
+    },
+  }));
+
+  await open(page);
+  await page.getByRole("link", { name: "Watch report live" }).click();
+  await expect(page.getByRole("heading", { name: "Weekly report" })).toBeVisible();
+  const draft = page.getByRole("region", { name: "Draft", exact: true });
+  await expect(draft.getByRole("link", { name: /Draft the Score report/ })).toHaveAttribute("href", "#/jobs/" + job.id);
+  await expect(draft).toContainText("Done");
+  await expect(draft).toContainText("Review, round 2");
+  await expect(page.getByRole("region", { name: "Finish", exact: true })).toContainText("No job dispatched yet.");
+  await expect(page.getByText(/Some job details are outside this view/)).toBeVisible();
+});

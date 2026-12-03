@@ -24,3 +24,17 @@ test("shared screens read through fixed desktop commands and link to jobs", asyn
   expect(await reads(page)).toEqual(expect.arrayContaining(["gateway_portfolio", "gateway_schedules", "gateway_schedule_calendar"]));
   await expect(page.getByRole("link", { name: /legacy console/ })).toHaveCount(0);
 });
+
+test("Governance uses the approval queue and shows only decision events", async ({ page }) => {
+  const data = sample();
+  data.events.push({
+    id: "decision", job_id: JOB, event: "approved", actor_id: "operator", actor_role: "operator",
+    created_at: new Date().toISOString(), job_title: "Approved summary", job_status: "pending",
+  });
+  await open(page, "#/governance", { data });
+  await expect(page.getByRole("link", { name: /Publish the release page/ })).toHaveAttribute("href", "#/approvals/7c9e6679-7425-40de-944b-e07fc1f90ae7");
+  const history = page.getByRole("region", { name: "Decision history" });
+  await expect(history.getByRole("link", { name: /Approved summary/ })).toBeVisible();
+  await expect(history.getByText("Draft the weekly summary")).toHaveCount(0);
+  await expectAccessible(page, "desktop governance");
+});
