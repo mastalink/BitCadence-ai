@@ -37,11 +37,13 @@ if (Test-Path -LiteralPath "$payload/site-packages/bin") {
     Get-ChildItem -LiteralPath "$payload/site-packages/bin" -File | Remove-Item
     Remove-Item -LiteralPath "$payload/site-packages/bin"
 }
-@('python314.zip', '.', 'site-packages', 'installer-policy.zip', 'import site') |
+# Keep startup inside the bundled paths. Running site would load roaming
+# user packages, so declare PyWin32's paths and colocate its native DLLs.
+@('python314.zip', '.', 'site-packages', 'site-packages/win32', 'site-packages/win32/lib', 'site-packages/pythonwin') |
     Set-Content -LiteralPath "$payload/python314._pth" -Encoding ascii
-# A zip-based sitecustomize can disable bytecode without creating an untracked cache file itself.
-python -c "from zipfile import ZipFile; import sys; z = ZipFile(sys.argv[1], 'w'); z.writestr('sitecustomize.py', 'import sys\nsys.dont_write_bytecode = True\n'); z.close()" "$payload/installer-policy.zip"
-& "$payload/python.exe" -c "import sys, mco.runtime.installer; assert sys.dont_write_bytecode"
+Get-ChildItem -LiteralPath "$payload/site-packages/pywin32_system32" -Filter '*.dll' -File |
+    Copy-Item -Destination $payload
+& "$payload/python.exe" -B -c "import sys, pathlib, win32cred, mco.runtime.installer; root = pathlib.Path(sys.executable).parent; assert all(pathlib.Path(p).is_relative_to(root) for p in sys.path); assert pathlib.Path(win32cred.__file__).is_relative_to(root)"
 
 Push-Location (Join-Path $PSScriptRoot 'app')
 try {

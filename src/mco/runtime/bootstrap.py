@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 
 from mco.agentd.tokens import current_user_sid
 
-from .paths import BOOTSTRAP_STATUS_FILE, HEARTBEAT_FILE, RuntimePaths, atomic_write, read_json_object
+from .paths import BOOTSTRAP_STATUS_FILE, HEARTBEAT_FILE, RuntimePaths, atomic_write, interpreter_flags, read_json_object
 
 
 NAMESPACE = "http://schemas.microsoft.com/windows/2004/02/mit/task"
@@ -138,7 +138,9 @@ def install_bootstrap(paths: RuntimePaths, export: Path | None = None) -> Path:
     paths.home.mkdir(parents=True, exist_ok=True)
     export = export if export is not None else paths.runtime / "bootstrap.xml"
     export.parent.mkdir(parents=True, exist_ok=True)
-    definition = register_task(name, sid, task_xml(name, sid, pythonw, ["-c", code], paths.home))
+    definition = register_task(name, sid, task_xml(
+        name, sid, pythonw, [*interpreter_flags(pythonw), "-c", code], paths.home,
+    ))
     try:
         # The scheduler's XML declares UTF-16. Preserve it in the exported file.
         atomic_write(export, definition.encode("utf-16"))
@@ -224,5 +226,5 @@ def launch_runtime(argv: list[str], cwd: Path, runtime_dir: Path, *, source: Pat
 
 def run_scheduled(python: str, source: str) -> int:
     paths = RuntimePaths()
-    return launch_runtime([python, "-m", "mco.cli", "runtime", "run"],
+    return launch_runtime([python, *interpreter_flags(python), "-m", "mco.cli", "runtime", "run"],
                           paths.home, paths.runtime, source=Path(source))

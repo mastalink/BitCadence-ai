@@ -1,6 +1,6 @@
 ; Tauri's per-user installer owns the files; the Python hooks own the scheduled task.
 !macro BITCADENCE_RUNTIME operation
-  nsExec::ExecToLog '"$INSTDIR\bitcadence-runtime\python.exe" -m mco.runtime.installer ${operation}'
+  nsExec::ExecToLog '"$INSTDIR\bitcadence-runtime\python.exe" -B -m mco.runtime.installer ${operation}'
   Pop $0
   ${If} $0 != "0"
     SetErrorLevel 1

@@ -20,6 +20,8 @@ from mco import quiet
 from mco.agentd.supervisor import Supervisor, WorkerState
 from mco.fleet import WorkerConfig
 
+from .paths import interpreter_flags
+
 
 RESERVED_PREFIX = "runtime:"
 IDENTITY_VARIABLES = ("AGENT_INSTANCE_ID", "AGENT_ROLE")
@@ -54,14 +56,15 @@ def default_services(
 ) -> list[ServiceProcess]:
     # python.exe, never pythonw.exe: the adapter already hides the console, and children inherit that hidden console.
     python = quiet.hidden_python()
+    command = (python, *interpreter_flags(python))
     services: list[ServiceProcess] = []
     if gateway:
         services.append(ServiceProcess(
             "gateway",
-            (python, "-m", "mco.cli", "serve", "--host", "127.0.0.1", "--port", str(gateway_port)),
+            (*command, "-m", "mco.cli", "serve", "--host", "127.0.0.1", "--port", str(gateway_port)),
         ))
     if scheduler:
-        argv = (python, "-m", "mco.runtime.scheduler_child")
+        argv = (*command, "-m", "mco.runtime.scheduler_child")
         if gateway and gateway_port != 18789:
             argv += ("--gateway-url", f"http://127.0.0.1:{gateway_port}")
         services.append(ServiceProcess("scheduler", argv))
