@@ -1,0 +1,52 @@
+{
+  "name": "valid_clock_regression",
+  "case": "valid",
+  "description": "The clock went backwards; the writer bumped the later timestamp.",
+  "hmac_key": "public-test-key-not-a-secret",
+  "export": {
+    "format": "bitcadence.audit-chain",
+    "version": 1,
+    "job_id": "job-0001",
+    "events": [
+      {
+        "id": 1,
+        "job_id": "job-0001",
+        "event": "created",
+        "actor_id": "operator-1",
+        "actor_role": "admin",
+        "detail": {
+          "title": "demo"
+        },
+        "created_at": "2026-01-02T03:04:30.000001+00:00",
+        "prev_hash": "",
+        "hash": "09197afa82ee7290abfa2b7b5cfe89c69a519cdb5db998c7cf5abbdb618df921",
+        "signature": "e921343cdb81c62beba0cc64ab64afe4ed4662751a9a56fb5a80957aeb6cb07e"
+      },
+      {
+        "id": 2,
+        "job_id": "job-0001",
+        "event": "leased",
+        "actor_id": "worker-1",
+        "actor_role": "builder",
+        "detail": {
+          "attempt": 1
+        },
+        "created_at": "2026-01-02T03:04:30.000002+00:00",
+        "prev_hash": "09197afa82ee7290abfa2b7b5cfe89c69a519cdb5db998c7cf5abbdb618df921",
+        "hash": "337a5079d8dc3829e2bf61c9f6c50cab233e66a9cb6f1be1d3cc3f0734830ae2",
+        "signature": "20a28c4a42e151a5d94c4c38bea9641c7b3502b8ac6bfefcd3dc3b34ef2da4ec"
+      }
+    ]
+  },
+  "canonical": [
+    "{\"actor_id\":\"operator-1\",\"actor_role\":\"admin\",\"created_at\":\"2026-01-02T03:04:30.000001+00:00\",\"detail\":{\"title\":\"demo\"},\"event\":\"created\",\"job_id\":\"job-0001\"}",
+    "{\"actor_id\":\"worker-1\",\"actor_role\":\"builder\",\"created_at\":\"2026-01-02T03:04:30.000002+00:00\",\"detail\":{\"attempt\":1},\"event\":\"leased\",\"job_id\":\"job-0001\"}"
+  ],
+  "expected": {
+    "ok": true,
+    "count": 2,
+    "broken_at": null,
+    "reason": null,
+    "signed": true
+  }
+}

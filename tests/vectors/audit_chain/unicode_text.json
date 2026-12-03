@@ -1,0 +1,41 @@
+{
+  "name": "unicode_text",
+  "case": "unicode",
+  "description": "Non-ASCII, astral, combining and right-to-left text, in values and keys.",
+  "hmac_key": null,
+  "export": {
+    "format": "bitcadence.audit-chain",
+    "version": 1,
+    "job_id": "job-0001",
+    "events": [
+      {
+        "id": 1,
+        "job_id": "job-0001",
+        "event": "created",
+        "actor_id": "w\u00f6rker-\u00e9",
+        "actor_role": "\u7ba1\u7406\u8005",
+        "detail": {
+          "emoji": "\ud83d\ude00",
+          "composed": "\u00e9",
+          "decomposed": "e\u0301",
+          "rtl": "\u05e9\u05dc\u05d5\u05dd",
+          "separators": "\u2028\u2029",
+          "bmp_high": "\uffff"
+        },
+        "created_at": "2026-01-02T03:04:00.000001+00:00",
+        "prev_hash": "",
+        "hash": "62b4f713c387a2691a7e4f20b02fc628b06a0943fe218f5852a5ec01817fbbec"
+      }
+    ]
+  },
+  "canonical": [
+    "{\"actor_id\":\"w\\u00f6rker-\\u00e9\",\"actor_role\":\"\\u7ba1\\u7406\\u8005\",\"created_at\":\"2026-01-02T03:04:00.000001+00:00\",\"detail\":{\"bmp_high\":\"\\uffff\",\"composed\":\"\\u00e9\",\"decomposed\":\"e\\u0301\",\"emoji\":\"\\ud83d\\ude00\",\"rtl\":\"\\u05e9\\u05dc\\u05d5\\u05dd\",\"separators\":\"\\u2028\\u2029\"},\"event\":\"created\",\"job_id\":\"job-0001\"}"
+  ],
+  "expected": {
+    "ok": true,
+    "count": 1,
+    "broken_at": null,
+    "reason": null,
+    "signed": false
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "name": "valid_legacy_whole_second",
+  "case": "valid",
+  "description": "Legacy hashes over a timestamp with no fraction.",
+  "hmac_key": null,
+  "export": {
+    "format": "bitcadence.audit-chain",
+    "version": 1,
+    "job_id": "job-0001",
+    "events": [
+      {
+        "id": 1,
+        "job_id": "job-0001",
+        "event": "created",
+        "actor_id": "worker-1",
+        "actor_role": "builder",
+        "detail": {},
+        "created_at": "2026-01-02T03:04:01+00:00",
+        "prev_hash": "",
+        "hash": "ec4ba55539cab0b06af4481dc8f805ed89313d116500a64e79347de84e37bfdb"
+      },
+      {
+        "id": 2,
+        "job_id": "job-0001",
+        "event": "leased",
+        "actor_id": "worker-1",
+        "actor_role": "builder",
+        "detail": {},
+        "created_at": "2026-01-02T03:04:02+00:00",
+        "prev_hash": "ec4ba55539cab0b06af4481dc8f805ed89313d116500a64e79347de84e37bfdb",
+        "hash": "c45637260df94ae872c8123602ece87376b6bb2c7bcce4e356633e82357472d3"
+      }
+    ]
+  },
+  "canonical": [
+    "{\"actor_id\":\"worker-1\",\"actor_role\":\"builder\",\"created_at\":\"2026-01-02T03:04:01.000000+00:00\",\"detail\":{},\"event\":\"created\",\"job_id\":\"job-0001\"}",
+    "{\"actor_id\":\"worker-1\",\"actor_role\":\"builder\",\"created_at\":\"2026-01-02T03:04:02.000000+00:00\",\"detail\":{},\"event\":\"leased\",\"job_id\":\"job-0001\"}"
+  ],
+  "expected": {
+    "ok": true,
+    "count": 2,
+    "broken_at": null,
+    "reason": null,
+    "signed": false
+  }
+}

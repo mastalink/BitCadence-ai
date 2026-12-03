@@ -1,0 +1,65 @@
+{
+  "name": "reordered",
+  "case": "reordered",
+  "description": "The second and third events were swapped.",
+  "hmac_key": null,
+  "export": {
+    "format": "bitcadence.audit-chain",
+    "version": 1,
+    "job_id": "job-0001",
+    "events": [
+      {
+        "id": 1,
+        "job_id": "job-0001",
+        "event": "created",
+        "actor_id": "operator-1",
+        "actor_role": "admin",
+        "detail": {
+          "title": "demo"
+        },
+        "created_at": "2026-01-02T03:04:00.000001+00:00",
+        "prev_hash": "",
+        "hash": "c0dc11a9c62243754616278166bdfa5c780f3ba93210845d8493809dcd234614"
+      },
+      {
+        "id": 3,
+        "job_id": "job-0001",
+        "event": "status:completed",
+        "actor_id": "worker-1",
+        "actor_role": "builder",
+        "detail": {
+          "ok": true,
+          "note": null
+        },
+        "created_at": "2026-01-02T03:04:02.000001+00:00",
+        "prev_hash": "5844cd55fe2d590d49881d3049a608e0e57c739f036fe992f10a0ecdd8c78e9d",
+        "hash": "409f3286941590fc739de7071d259a6a431b8db456e952714098479016299ccc"
+      },
+      {
+        "id": 2,
+        "job_id": "job-0001",
+        "event": "leased",
+        "actor_id": "worker-1",
+        "actor_role": "builder",
+        "detail": {
+          "attempt": 1
+        },
+        "created_at": "2026-01-02T03:04:01.000001+00:00",
+        "prev_hash": "c0dc11a9c62243754616278166bdfa5c780f3ba93210845d8493809dcd234614",
+        "hash": "5844cd55fe2d590d49881d3049a608e0e57c739f036fe992f10a0ecdd8c78e9d"
+      }
+    ]
+  },
+  "canonical": [
+    "{\"actor_id\":\"operator-1\",\"actor_role\":\"admin\",\"created_at\":\"2026-01-02T03:04:00.000001+00:00\",\"detail\":{\"title\":\"demo\"},\"event\":\"created\",\"job_id\":\"job-0001\"}",
+    "{\"actor_id\":\"worker-1\",\"actor_role\":\"builder\",\"created_at\":\"2026-01-02T03:04:02.000001+00:00\",\"detail\":{\"note\":null,\"ok\":true},\"event\":\"status:completed\",\"job_id\":\"job-0001\"}",
+    "{\"actor_id\":\"worker-1\",\"actor_role\":\"builder\",\"created_at\":\"2026-01-02T03:04:01.000001+00:00\",\"detail\":{\"attempt\":1},\"event\":\"leased\",\"job_id\":\"job-0001\"}"
+  ],
+  "expected": {
+    "ok": false,
+    "count": 3,
+    "broken_at": 2,
+    "reason": "prev_hash_mismatch",
+    "signed": false
+  }
+}

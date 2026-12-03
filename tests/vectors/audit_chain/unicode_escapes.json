@@ -1,0 +1,37 @@
+{
+  "name": "unicode_escapes",
+  "case": "unicode",
+  "description": "Quotes, backslashes, slashes, control characters, DEL and NUL.",
+  "hmac_key": null,
+  "export": {
+    "format": "bitcadence.audit-chain",
+    "version": 1,
+    "job_id": "job-0001",
+    "events": [
+      {
+        "id": 1,
+        "job_id": "job-0001",
+        "event": "created",
+        "actor_id": "a\"b\\c/d",
+        "actor_role": "r",
+        "detail": {
+          "controls": "\b\t\n\f\r\u0000\u001f\u007f",
+          "html": "<&>"
+        },
+        "created_at": "2026-01-02T03:04:00.000001+00:00",
+        "prev_hash": "",
+        "hash": "d29d2d40b53d41005968367885515e75808e349069f9dd92b29917dcb25ca738"
+      }
+    ]
+  },
+  "canonical": [
+    "{\"actor_id\":\"a\\\"b\\\\c/d\",\"actor_role\":\"r\",\"created_at\":\"2026-01-02T03:04:00.000001+00:00\",\"detail\":{\"controls\":\"\\b\\t\\n\\f\\r\\u0000\\u001f\\u007f\",\"html\":\"<&>\"},\"event\":\"created\",\"job_id\":\"job-0001\"}"
+  ],
+  "expected": {
+    "ok": true,
+    "count": 1,
+    "broken_at": null,
+    "reason": null,
+    "signed": false
+  }
+}
