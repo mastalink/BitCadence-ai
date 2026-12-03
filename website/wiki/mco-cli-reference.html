@@ -33,7 +33,7 @@
 <li><a href="#cli-mco-approve">mco approve</a> — Approve what's waiting for you, one at a time.</li>
 <li><a href="#cli-mco-archive">mco archive</a> — Archive a completed/failed/rejected/cancelled job (reversible).</li>
 <li><a href="#cli-mco-ask">mco ask</a> — Say what you want done. You see the plan and OK it before anything runs.</li>
-<li><a href="#cli-mco-audit">mco audit</a> — Print a job's tamper-evident audit trail (oldest event first).</li>
+<li><a href="#cli-mco-audit">mco audit</a> — Inspect a job's audit trail, or run 'audit export JOB_ID' for RS-01 JSON.</li>
 <li><a href="#cli-mco-audit-checkpoint">mco audit-checkpoint</a> — Export a signed checkpoint. Keep it outside the database/backup volume.</li>
 <li><a href="#cli-mco-cancel">mco cancel</a> — Call off a job that hasn't finished yet (approver-role token).</li>
 <li><a href="#cli-mco-cio">mco cio</a> — Deterministic policy checks backing ops/cio-sidecar-brief.md.
@@ -666,10 +666,11 @@
 </table>
 <p><a id="cli-mco-audit"></a></p>
 <h2 id="mco-audit"><code>mco audit</code></h2>
-<p>Print a job's tamper-evident audit trail (oldest event first).</p>
+<p>Inspect a job's audit trail, or run 'audit export JOB_ID' for RS-01 JSON.</p>
 <p>Usage example: <code>bitcadence audit JOB_ID --verify</code></p>
-<p><strong>Expected result:</strong> Without verification flags, prints events oldest first from the gateway. --verify checks the stored hash chain directly; --checkpoint also enables verification against the saved signed checkpoint.</p>
-<p><strong>If it fails / before changing state:</strong> A broken chain exits 1 and identifies the first broken event. Preserve the evidence. Verification needs the configured data plane even when the gateway is running; an empty event list alone does not establish integrity.</p>
+<p>Export example: <code>bitcadence audit export JOB_ID --output audit.json</code></p>
+<p><strong>Expected result:</strong> Without verification flags, prints events oldest first from the gateway. --verify checks the stored hash chain directly; --checkpoint also enables verification against the saved signed checkpoint. <code>audit export JOB_ID</code> reads the configured data plane and writes the <a href="https://github.com/mastalink/bitcadence-ai/blob/main/docs/architecture/AUDIT-CHAIN.md#export-format">RS-01 export</a> to stdout, or with --output to a new file; there --checkpoint attaches the saved checkpoint without verifying it. <code>--verify</code> cannot be combined with export, and --output is only valid with export.</p>
+<p><strong>If it fails / before changing state:</strong> A broken chain exits 1 and identifies the first broken event. A failed export exits 1; an existing output file is never overwritten. Preserve the evidence. Verification needs the configured data plane even when the gateway is running; an empty event list alone does not establish integrity.</p>
 <p>Implementation: <a href="https://github.com/mastalink/bitcadence-ai/blob/main/src/mco/cli.py#L2617">src/mco/cli.py:2617</a>. Global/group options: <a href="#cli-mco">mco</a>.</p>
 <table>
 <thead>
@@ -685,7 +686,7 @@
 <td><a id="cli-mco-audit-param-job-id"></a><code>JOB_ID</code> (positional)</td>
 <td>TEXT; required</td>
 <td>required</td>
-<td>Job ID to inspect.</td>
+<td>Job ID to inspect, or 'export'.</td>
 </tr>
 <tr>
 <td><a id="cli-mco-audit-param-verify"></a><code>--verify</code></td>
@@ -697,7 +698,19 @@
 <td><a id="cli-mco-audit-param-checkpoint"></a><code>--checkpoint</code></td>
 <td>PATH; optional</td>
 <td>not set</td>
-<td>Verify against a previously exported signed checkpoint. Existing path is checked for readability.</td>
+<td>Verify against or attach a saved signed checkpoint. Existing path is checked for readability.</td>
+</tr>
+<tr>
+<td><a id="cli-mco-audit-param-export-job-id"></a><code>EXPORT_JOB_ID</code> (positional)</td>
+<td>TEXT; optional</td>
+<td>not set</td>
+<td>Job ID for audit export.</td>
+</tr>
+<tr>
+<td><a id="cli-mco-audit-param-output"></a><code>--output</code> / <code>-o</code></td>
+<td>PATH; optional</td>
+<td>not set</td>
+<td>Write export to a new file. Defaults to stdout. Existing path is checked for readability.</td>
 </tr>
 <tr>
 <td><a id="cli-mco-audit-param-help"></a><code>--help</code></td>

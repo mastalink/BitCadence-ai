@@ -28,7 +28,7 @@ This reference covers every registered command and group recursively, every posi
 - [mco approve](#cli-mco-approve) — Approve what's waiting for you, one at a time.
 - [mco archive](#cli-mco-archive) — Archive a completed/failed/rejected/cancelled job (reversible).
 - [mco ask](#cli-mco-ask) — Say what you want done. You see the plan and OK it before anything runs.
-- [mco audit](#cli-mco-audit) — Print a job's tamper-evident audit trail (oldest event first).
+- [mco audit](#cli-mco-audit) — Inspect a job's audit trail, or run 'audit export JOB_ID' for RS-01 JSON.
 - [mco audit-checkpoint](#cli-mco-audit-checkpoint) — Export a signed checkpoint. Keep it outside the database/backup volume.
 - [mco cancel](#cli-mco-cancel) — Call off a job that hasn't finished yet (approver-role token).
 - [mco cio](#cli-mco-cio) — Deterministic policy checks backing ops/cio-sidecar-brief.md.
@@ -408,21 +408,25 @@ Implementation: [src/mco/cli.py:3419](../../src/mco/cli.py#L3419). Global/group 
 <a id="cli-mco-audit"></a>
 ## `mco audit`
 
-Print a job's tamper-evident audit trail (oldest event first).
+Inspect a job's audit trail, or run 'audit export JOB_ID' for RS-01 JSON.
 
 Usage example: `bitcadence audit JOB_ID --verify`
 
-**Expected result:** Without verification flags, prints events oldest first from the gateway. --verify checks the stored hash chain directly; --checkpoint also enables verification against the saved signed checkpoint.
+Export example: `bitcadence audit export JOB_ID --output audit.json`
 
-**If it fails / before changing state:** A broken chain exits 1 and identifies the first broken event. Preserve the evidence. Verification needs the configured data plane even when the gateway is running; an empty event list alone does not establish integrity.
+**Expected result:** Without verification flags, prints events oldest first from the gateway. --verify checks the stored hash chain directly; --checkpoint also enables verification against the saved signed checkpoint. `audit export JOB_ID` reads the configured data plane and writes the [RS-01 export](../architecture/AUDIT-CHAIN.md#export-format) to stdout, or with --output to a new file; there --checkpoint attaches the saved checkpoint without verifying it. `--verify` cannot be combined with export, and --output is only valid with export.
+
+**If it fails / before changing state:** A broken chain exits 1 and identifies the first broken event. A failed export exits 1; an existing output file is never overwritten. Preserve the evidence. Verification needs the configured data plane even when the gateway is running; an empty event list alone does not establish integrity.
 
 Implementation: [src/mco/cli.py:2617](../../src/mco/cli.py#L2617). Global/group options: [mco](#cli-mco).
 
 | Argument / option | Type and requirement | Default | Meaning / constraints |
 |---|---|---|---|
-| <a id="cli-mco-audit-param-job-id"></a>`JOB_ID` (positional) | TEXT; required | required | Job ID to inspect. |
+| <a id="cli-mco-audit-param-job-id"></a>`JOB_ID` (positional) | TEXT; required | required | Job ID to inspect, or 'export'. |
 | <a id="cli-mco-audit-param-verify"></a>`--verify` | BOOLEAN; flag; optional | `false` | Walk the hash chain and report OK or the first broken link. |
-| <a id="cli-mco-audit-param-checkpoint"></a>`--checkpoint` | PATH; optional | not set | Verify against a previously exported signed checkpoint. Existing path is checked for readability. |
+| <a id="cli-mco-audit-param-checkpoint"></a>`--checkpoint` | PATH; optional | not set | Verify against or attach a saved signed checkpoint. Existing path is checked for readability. |
+| <a id="cli-mco-audit-param-export-job-id"></a>`EXPORT_JOB_ID` (positional) | TEXT; optional | not set | Job ID for audit export. |
+| <a id="cli-mco-audit-param-output"></a>`--output` / `-o` | PATH; optional | not set | Write export to a new file. Defaults to stdout. Existing path is checked for readability. |
 | <a id="cli-mco-audit-param-help"></a>`--help` | BOOLEAN; flag; optional | not set | Show this message and exit. |
 
 <a id="cli-mco-audit-checkpoint"></a>
