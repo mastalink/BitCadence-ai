@@ -1,0 +1,48 @@
+name: Performance budgets
+# Reports the RS-05 budgets (bench/budgets.toml). Non-blocking at first: a miss is a warning, not a red check.
+# A crash of the benchmark itself still fails the job.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['src/mco/orchestrator/**', 'src/mco/localstore.py', 'src/mco/migrations/**', 'bench/**', '.github/workflows/perf-budgets.yml']
+permissions:
+  contents: read
+jobs:
+  budgets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: bitcadence_test
+          POSTGRES_PASSWORD: acceptance-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      postgrest:
+        image: postgrest/postgrest:v12.2.3
+        env:
+          PGRST_DB_URI: postgres://postgres:acceptance-only@postgres:5432/bitcadence_test
+          PGRST_DB_ANON_ROLE: postgres
+          PGRST_DB_SCHEMAS: public
+        ports: ['53000:3000']
+    env:
+      BC_TEST_DATABASE_URL: postgresql://postgres:acceptance-only@localhost:5432/bitcadence_test
+      BC_TEST_POSTGREST_URL: http://localhost:53000
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: pip install -e '.[dev]' 'psycopg[binary]' boto3
+      - run: python scripts/check_postgres.py
+      - name: Benchmark and report against budgets
+        run: python bench/core_budgets.py --backend local --backend postgres --report-only --profile ci-profile-a --out output/perf/ci-profile-a
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: performance-budgets
+          path: output/perf/
+          retention-days: 30
