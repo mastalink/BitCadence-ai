@@ -3,14 +3,42 @@ name: Desktop
 on:
   push:
     branches: [main]
-    paths: ['desktop/**', 'src/mco/**', 'pyproject.toml', 'website/fonts/**', 'website/index.html', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'src/mco/**', 'pyproject.toml', 'website/fonts/**', 'website/index.html', 'tests/vectors/audit_chain/**', '.github/workflows/desktop.yml']
   pull_request:
-    paths: ['desktop/**', 'src/mco/**', 'pyproject.toml', 'website/fonts/**', 'website/index.html', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', 'src/mco/**', 'pyproject.toml', 'website/fonts/**', 'website/index.html', 'tests/vectors/audit_chain/**', '.github/workflows/desktop.yml']
 
 permissions:
   contents: read
 
 jobs:
+  audit-verifier:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            binary: bcd-verify.exe
+          - runner: ubuntu-latest
+            binary: bcd-verify
+          - runner: macos-latest
+            binary: bcd-verify
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Run verifier tests and measure the release binary
+        run: |
+          cargo test --locked -p bcd-verify
+          cargo build --locked --release -p bcd-verify
+          binary="target/release/${{ matrix.binary }}"
+          "$binary" ../tests/vectors/audit_chain
+          bytes=$(wc -c < "$binary")
+          printf '%s %s release binary: %s bytes\n' "$RUNNER_OS" "$RUNNER_ARCH" "$bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+
   desktop:
     runs-on: windows-latest
     timeout-minutes: 35

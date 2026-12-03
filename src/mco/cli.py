@@ -2994,16 +2994,53 @@ def _audit_verify(job_id: str, checkpoint_path: Optional[Path] = None) -> None:
     raise typer.Exit(code=1)
 
 
+def _audit_export(job_id: str, output: Optional[Path], checkpoint: Optional[Path]) -> None:
+    """Read the stored chain in order and export the RS-01 wire format."""
+    from mco.orchestrator.audit import get_events
+    from mco.orchestrator.routes import get_db_client
+
+    try:
+        db = get_db_client()
+        if db is None:
+            raise RuntimeError("No data plane configured")
+        export = {
+            "format": "bitcadence.audit-chain",
+            "version": 1,
+            "job_id": job_id,
+            "events": get_events(db, job_id),
+        }
+        if checkpoint is not None:
+            export["checkpoint"] = json.loads(checkpoint.read_text(encoding="utf-8"))
+        body = json.dumps(export, ensure_ascii=True, allow_nan=False, separators=(",", ":")) + "\n"
+        if output is None:
+            typer.echo(body, nl=False)
+        else:
+            with output.open("x", encoding="utf-8", newline="\n") as stream:
+                stream.write(body)
+    except Exception as exc:
+        typer.echo(f"Audit export failed: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
 @app.command("audit")
 def audit_trail(
-    job_id: str = typer.Argument(..., help="Job ID to inspect."),
+    job_id: str = typer.Argument(..., help="Job ID to inspect, or 'export'."),
     verify: bool = typer.Option(
         False, "--verify",
         help="Walk the hash chain and report OK or the first broken link.",
     ),
-    checkpoint: Optional[Path] = typer.Option(None, "--checkpoint", help="Verify against a previously exported signed checkpoint."),
+    checkpoint: Optional[Path] = typer.Option(None, "--checkpoint", help="Verify against or attach a saved signed checkpoint."),
+    export_job_id: Optional[str] = typer.Argument(None, metavar="[EXPORT_JOB_ID]", help="Job ID for audit export."),
+    output: Optional[Path] = typer.Option(None, "--output", "-o", help="Write export to a new file. Defaults to stdout."),
 ):
-    """Print a job's tamper-evident audit trail (oldest event first)."""
+    """Inspect a job's audit trail, or run 'audit export JOB_ID' for RS-01 JSON."""
+    if export_job_id is not None:
+        if job_id != "export" or verify:
+            raise typer.BadParameter("Use 'audit export JOB_ID' without --verify.")
+        _audit_export(export_job_id, output, checkpoint)
+        return
+    if output is not None:
+        raise typer.BadParameter("--output requires 'audit export JOB_ID'.")
     if verify or checkpoint:
         _audit_verify(job_id, checkpoint)
         return

@@ -116,8 +116,10 @@ Events after `count` are allowed.
 
 ## Export format
 
-One UTF-8 JSON document per job. **No command writes it yet**; `mco audit export` is planned with the standalone
-verifier. Version 1:
+One UTF-8 JSON document per job. Use `mco audit export JOB_ID` for stdout or
+`mco audit export JOB_ID --output audit.json` for a new file. With `--checkpoint saved.json`, the exporter
+includes a checkpoint you previously retained. The exporter reads the stored rows in chain order.
+Version 1:
 
 ```json
 {
@@ -133,6 +135,30 @@ verifier. Version 1:
 `events` is in chain order. Rows may carry unhashed columns; readers ignore them. `signature` is present only on signed
 rows and `checkpoint` is optional. A key is never part of an export. Number spellings must survive: an exporter or
 transport that rewrites `1e+16` as `10000000000000000` changes the hash. Duplicate object keys are invalid.
+
+## Offline verifier
+
+From the repository root:
+
+```sh
+cargo run --manifest-path desktop/Cargo.toml -p bcd-verify -- audit.json
+cargo run --manifest-path desktop/Cargo.toml -p bcd-verify -- tests/vectors/audit_chain
+```
+
+The CLI accepts `--key-file FILE` with the exact UTF-8 key bytes, including any trailing newline.
+The verifier reads local files and prints a JSON report for each document. Exit 0 means the chain is intact.
+Exit 1 means a broken chain or failed checkpoint, with the first bad event and a reason where applicable.
+Exit 2 means invalid usage, an unreadable file, or malformed JSON. Directory mode compares each Rust verdict
+against the corresponding RS-01 vector's full expected Python verdict and exits 0 when they all match.
+
+The gateway's evidence JSON envelope and its extracted `audit-trail.json` are also accepted. The verifier
+checks the `audit_events` in their original order, with a separate chain for each job. The cover PDF,
+decision history, and other pack metadata are outside the hash chain. A date filter can omit a job's
+first event, so verification requires the complete prefix for each included chain.
+
+A per-job export is processed one event at a time. A historical checkpoint may require a second read to
+find its event hash. Raw evidence trails retain one small chain state per job. For larger evidence packs,
+extract `audit-trail.json` first to avoid holding its embedded text in memory.
 
 ## PostgreSQL writer
 
