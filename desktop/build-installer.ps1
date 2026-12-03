@@ -11,7 +11,7 @@ $zip = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName() + '.
 if (Test-Path -LiteralPath $payload) {
     throw "The staging directory already exists. Use a fresh checkout for each bundle build."
 }
-python -c "import sys, struct; assert sys.version_info[:2] == (3, 14) and struct.calcsize('P') == 8"
+python -c "import sys, sysconfig; assert sys.version_info[:2] == (3, 14) and sysconfig.get_platform() == 'win-amd64'"
 try {
     Invoke-WebRequest "https://www.python.org/ftp/python/$version/python-$version-embed-amd64.zip" -OutFile $zip
     if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) {
@@ -22,8 +22,22 @@ try {
     Remove-Item -LiteralPath $zip -ErrorAction SilentlyContinue
 }
 
-# Install wheels with the build interpreter. The bundled interpreter has no pip or user site.
-python -m pip install --disable-pip-version-check --no-compile --only-binary=:all: --target "$payload/site-packages" $repo
+# Seed a private build environment with the verified backend. The embeddable
+# runtime has no pip or user site, and the project build cannot resolve packages.
+$buildEnv = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName()))
+try {
+    python -m venv --without-pip $buildEnv.FullName
+    $buildPython = Join-Path $buildEnv.FullName 'Scripts/python.exe'
+    python -m pip --isolated --python $buildPython install --disable-pip-version-check --only-binary=:all: --require-hashes -r "$PSScriptRoot/installer-build.lock"
+    python -m pip --isolated --python $buildPython install --disable-pip-version-check --no-compile --only-binary=:all: --require-hashes -r "$PSScriptRoot/installer-runtime.lock" --target "$payload/site-packages"
+    python -m pip --isolated --python $buildPython install --disable-pip-version-check --no-compile --no-index --no-deps --no-build-isolation --target "$payload/site-packages" $repo
+} finally {
+    $tempRoot = (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).Path.TrimEnd('\')
+    $buildPath = (Resolve-Path -LiteralPath $buildEnv.FullName).Path
+    if ((Split-Path -Parent $buildPath) -eq $tempRoot) {
+        Remove-Item -LiteralPath $buildPath -Recurse -Force
+    }
+}
 # pip records the checkout URL and embeds the build interpreter path in wrappers.
 # The bundle invokes modules directly, so it ships neither kind of build metadata.
 Get-ChildItem "$payload/site-packages" -Directory -Filter 'bitcadence-*.dist-info' | ForEach-Object {
