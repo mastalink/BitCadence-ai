@@ -96,6 +96,14 @@ def test_deliberate_stop_exits_zero_and_records_stopped(home):
     assert observed_state(read_heartbeat(runtime.paths)) == "stopped"
 
 
+def test_upgrade_exits_zero_and_leaves_upgrade_heartbeat(home):
+    runtime = make_runtime(home)
+    runtime.request_stop("installer", upgrading=True)
+    assert runtime.run(handle_signals=False) == EXIT_STOPPED
+    assert runtime.adapter.alive() == []
+    assert observed_state(read_heartbeat(runtime.paths)) == "upgrading"
+
+
 def test_unexpected_crash_exits_non_zero_and_records_crashed(home, monkeypatch):
     monkeypatch.setattr(core, "MAX_FAILED_TICKS", 3)
     runtime = make_runtime(home)

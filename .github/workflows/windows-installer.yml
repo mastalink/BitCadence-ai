@@ -1,0 +1,80 @@
+name: Windows installer
+
+on:
+  pull_request:
+    paths: ['desktop/**', 'src/mco/**', 'pyproject.toml', 'website/fonts/**', '.github/workflows/windows-installer.yml', '.github/workflows/desktop-release.yml']
+  push:
+    branches: [main]
+    paths: ['desktop/**', 'src/mco/**', 'pyproject.toml', 'website/fonts/**', '.github/workflows/windows-installer.yml', '.github/workflows/desktop-release.yml']
+  workflow_call:
+    inputs:
+      prepare-release:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  nsis:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.22.1'
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          package_json_file: desktop/ui/package.json
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.14.3'
+      - name: Build desktop assets
+        working-directory: desktop/ui
+        run: pnpm install --frozen-lockfile && pnpm build
+      - name: Build unsigned NSIS installer
+        run: ./desktop/build-installer.ps1
+      - name: Silent install, offline self-test, upgrade and silent uninstall
+        run: |
+          $installer = @(Get-ChildItem desktop/target/x86_64-pc-windows-msvc/release/bundle/nsis -Filter '*-setup.exe')
+          if ($installer.Count -ne 1) { throw 'Expected exactly one NSIS installer.' }
+          python desktop/tests/smoke_installer.py $installer[0].FullName
+      # G4 signing hook: add the approved signing provider here after the owner
+      # selects one. Re-run acceptance on the signed installer before checksums.
+      # No certificate, secret, signing command or updater is configured.
+      - name: Stage the release files and SBOM inputs
+        if: inputs.prepare-release
+        run: |
+          New-Item -ItemType Directory -Path release-files,sbom-inputs | Out-Null
+          Copy-Item desktop/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe release-files/
+          Copy-Item desktop/Cargo.lock,desktop/ui/pnpm-lock.yaml,desktop/ui/package.json sbom-inputs/
+          Copy-Item desktop/app/bitcadence-runtime sbom-inputs/ -Recurse
+      - name: Generate CycloneDX SBOM
+        if: inputs.prepare-release
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
+        with:
+          path: sbom-inputs
+          format: cyclonedx-json
+          output-file: release-files/bitcadence-windows.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Write SHA-256 checksums
+        if: inputs.prepare-release
+        working-directory: release-files
+        run: |
+          Get-ChildItem -File | ForEach-Object {
+            $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)"
+          } | Set-Content -Path SHA256SUMS.txt -Encoding ascii
+      - name: Retain release candidates for inspection
+        if: inputs.prepare-release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: bitcadence-desktop-windows-x64-unsigned
+          path: release-files/
+          if-no-files-found: error

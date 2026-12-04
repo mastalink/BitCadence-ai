@@ -1,0 +1,14 @@
+name: Prepare desktop release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/windows-installer.yml
+    with:
+      prepare-release: true

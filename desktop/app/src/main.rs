@@ -121,9 +121,16 @@ fn report_first_paint(
     first_paint_ms: f64,
     first_contentful_paint_ms: f64,
     offline_visible: bool,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let Some(test) = test.inner() else {
-        return Ok(());
+        let bundled = std::env::current_exe()
+            .ok()
+            .and_then(|exe| {
+                exe.parent()
+                    .map(|dir| dir.join("bitcadence-runtime/python.exe"))
+            })
+            .is_some_and(|python| python.is_file());
+        return Ok(bundled);
     };
     if !first_paint_ms.is_finite()
         || !first_contentful_paint_ms.is_finite()
@@ -148,7 +155,7 @@ fn report_first_paint(
         return Err(error.to_string());
     }
     app.exit(0);
-    Ok(())
+    Ok(false)
 }
 
 fn main() {
@@ -196,7 +203,11 @@ fn main() {
                 .map(|home| home.join(".mco"))
                 .map_err(|_| RuntimeError::Offline);
             app.manage(plugins::Plugins::new(mco_home.clone()));
-            let runtime = mco_home.and_then(RuntimeClient::new);
+            let runtime = if self_test {
+                Err(RuntimeError::Offline)
+            } else {
+                mco_home.and_then(RuntimeClient::new)
+            };
             app.manage(NativeClients {
                 gateway: Gateway::new(),
                 events: Mutex::new(Events::default()),

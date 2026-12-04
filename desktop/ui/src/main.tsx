@@ -1,7 +1,8 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { lazy } from "react";
+import { lazy, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { FirstRun, shouldShowFirstRun } from "./components/FirstRun";
 import { applyStoredTheme } from "./prefs";
 import { desktopTransport } from "./transport/desktop";
 import "./style.css";
@@ -11,7 +12,10 @@ const Cockpit = lazy(() => import("./screens/Cockpit"));
 
 applyStoredTheme();
 
+let report: Promise<boolean> | undefined;
 if (isTauri() && PerformanceObserver.supportedEntryTypes.includes("paint")) {
+  let resolve: (installed: boolean) => void;
+  report = new Promise((done) => { resolve = done; });
   // The root is empty until React renders. Observe the browser's first contentful paint.
   const observer = new PerformanceObserver((entries) => {
     const contentfulPaint = entries.getEntriesByName("first-contentful-paint")[0];
@@ -24,14 +28,33 @@ if (isTauri() && PerformanceObserver.supportedEntryTypes.includes("paint")) {
         status.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
     );
     const firstPaint = performance.getEntriesByName("first-paint", "paint")[0];
-    if (!firstPaint) return;
-    invoke("report_first_paint", {
+    if (!firstPaint) {
+      resolve(false);
+      return;
+    }
+    invoke<boolean>("report_first_paint", {
       firstPaintMs: firstPaint.startTime,
       firstContentfulPaintMs: contentfulPaint.startTime,
       offlineVisible,
-    }).catch((error: unknown) => console.error("Desktop paint report failed", error));
+    }).then(resolve, (error: unknown) => {
+      console.error("Desktop paint report failed", error);
+      resolve(false);
+    });
   });
   observer.observe({ type: "paint", buffered: true });
 }
 
-createRoot(document.getElementById("root")!).render(<App transport={desktopTransport} cockpit={Cockpit} />);
+function Desktop() {
+  const [firstRun, setFirstRun] = useState(false);
+  useEffect(() => {
+    void report?.then((installed) => setFirstRun(installed === true && shouldShowFirstRun()));
+  }, []);
+  return (
+    <>
+      <App transport={desktopTransport} cockpit={Cockpit} />
+      {firstRun && <FirstRun onFinish={() => setFirstRun(false)} />}
+    </>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(<Desktop />);

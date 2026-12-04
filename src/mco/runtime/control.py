@@ -121,6 +121,14 @@ def create_runtime_app(runtime: "Runtime") -> FastAPI:
         runtime.request_stop("control API")
         return {"stopping": True}
 
+    @app.post("/v1/runtime/upgrade", dependencies=protected)
+    def upgrade_runtime() -> dict[str, object]:
+        with mutation():
+            # Tell the watchdog before potentially slow child shutdown begins.
+            runtime.request_stop("installer", upgrading=True)
+            runtime.write_heartbeat("upgrading")
+        return {"upgrading": True}
+
     @app.post("/v1/runtime/maintenance", dependencies=protected)
     def set_maintenance(request: MaintenanceRequest) -> dict[str, object]:
         with mutation():

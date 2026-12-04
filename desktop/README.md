@@ -157,3 +157,31 @@ python tests/smoke_windows.py target/release/bitcadence-desktop.exe
 The smoke test captures `--self-test` stdout and checks for the offline screen in a fresh profile. It verifies the executable's GUI subsystem and observes both launches for unexpected child processes and visible console windows. The normal launch stays open for 60 seconds. Run in an interactive Windows session with WebView2 installed.
 
 For UI-only development run `pnpm dev` from `ui/`.
+
+## Install on Windows
+
+Run the Windows x64 setup executable while signed in as the user who will run BitCadence. Setup installs the
+desktop and a private Python runtime under your local app data, starts the runtime, and registers its single
+Windows sign-in task. Keep the runtime's config, data, and logs under `~/.mco`. The first launch walks through
+checking the background runtime. The desktop can be closed while the runtime works.
+
+- For a silent install, run `<setup.exe> /S`. Close the desktop before replacing it.
+- An in-place upgrade stages the new bundle before asking the running runtime to drain its children. Setup
+  keeps the sign-in task, replaces the runtime directory, and waits for the new runtime's heartbeat. If the
+  replacement fails, setup restores the previous runtime directory and restarts the task if it was running.
+- A sign-in task registered by a separate Python installation blocks setup before it copies app files.
+  Remove the task with that installation's runtime commands before migrating. Desktop uninstall leaves
+  the separate task registered. Runtime setup failures write `%TEMP%\BitCadence-runtime-setup.log`.
+- To roll back, uninstall BitCadence Desktop from Windows Settings and install the previous approved bundle
+  or restore the previous standalone bootstrap. Use `uninstall.exe /S` for unattended removal. Leave the
+  interactive app-data checkbox unchecked to retain desktop preferences. The runtime data and configuration
+  stay under `~/.mco`.
+
+The **Windows installer** workflow runs the install, self-test, running-runtime upgrade, foreign-task, and uninstall drills on
+clean Windows runners. The **Prepare desktop release** workflow runs manually from `main` and retains the
+unsigned setup executable, CycloneDX SBOM, and SHA-256 manifest as one Actions artifact. The SBOM inventories
+staged Python dependencies plus the Rust and JavaScript dependency locks. `build-installer.ps1` verifies
+the embedded interpreter, runtime wheels, build-backend wheels, and Tauri NSIS template against SHA-256.
+When updating the Python locks, resolve `pyproject.toml` on Windows x64 with CPython 3.14 and record the
+selected wheels' hashes in `installer-runtime.lock` and `installer-build.lock`. The signing hook in the
+workflow stays disabled pending G4.
