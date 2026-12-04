@@ -2,10 +2,10 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
-    "resources": ["bitcadence-runtime/"],
     "windows": {
       "nsis": {
         "installMode": "currentUser",
+        "template": "windows/installer.generated.nsi",
         "installerHooks": "windows/runtime-hooks.nsh"
       }
     }

@@ -86,17 +86,21 @@ def unregister_task(name: str, sid: str) -> None:
     _scheduler(name, sid)
 
 
-def install_bootstrap(paths: RuntimePaths, export: Path | None = None) -> Path:
+def install_bootstrap(
+    paths: RuntimePaths, export: Path | None = None, *, python: Path | None = None, source: Path | None = None,
+) -> Path:
     if os.name != "nt":
         raise RuntimeError("Runtime bootstrap registration is available only on Windows.")
     sid = current_user_sid()
     name = task_name(sid)
-    python = Path(sys.executable).with_name("python.exe")
+    if python is None:
+        python = Path(sys.executable).with_name("python.exe")
     pythonw = python.with_name("pythonw.exe")
     if not python.is_file() or not pythonw.is_file():
         raise RuntimeError("Install using a Python environment with python.exe and pythonw.exe.")
     # Pin this package and interpreter so a source checkout works at the next sign-in too.
-    source = Path(__file__).resolve().parents[2]
+    if source is None:
+        source = Path(__file__).resolve().parents[2]
     code = (
         f"import sys; sys.path.insert(0, {str(source)!r}); "
         "from mco.runtime.bootstrap import run_scheduled; "
@@ -112,7 +116,7 @@ def install_bootstrap(paths: RuntimePaths, export: Path | None = None) -> Path:
         # The scheduler's XML declares UTF-16. Preserve it in the exported file.
         atomic_write(export, definition.encode("utf-16"))
     except OSError:
-        unregister_task(name, sid)
+        _scheduler(name, sid, command=pythonw)
         raise
     return export
 

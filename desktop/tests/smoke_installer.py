@@ -28,7 +28,7 @@ def read_runtime(runtime):
     return data if data["state"] == "running" else None
 
 
-def task_path():
+def task_path(operation="inspect"):
     script = r"""
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
@@ -36,12 +36,36 @@ $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $service = New-Object -ComObject Schedule.Service
 $service.Connect()
 $root = $service.GetFolder('\')
-try { $task = $root.GetTask("BitCadence Runtime $sid") }
+$name = "BitCadence Runtime $sid"
+$foreignPath = $env:ComSpec
+$foreignArguments = '/d /c exit 0'
+if ($env:BITCADENCE_SMOKE_TASK_OP -eq 'create-foreign') {
+    $definition = $service.NewTask(0)
+    $definition.RegistrationInfo.Description = "BitCadence managed runtime bootstrap for $sid"
+    $definition.Principal.UserId = $sid
+    $definition.Principal.LogonType = 3
+    $action = $definition.Actions.Create(0)
+    $action.Path = $foreignPath
+    $action.Arguments = $foreignArguments
+    $task = $root.RegisterTaskDefinition($name, $definition, 2, $sid, $null, 3, $null)
+    [Console]::Write($task.Definition.Actions.Item(1).Path)
+    exit 0
+}
+try { $task = $root.GetTask($name) }
 catch [System.IO.FileNotFoundException] { exit 0 }
+if ($env:BITCADENCE_SMOKE_TASK_OP -eq 'remove-foreign') {
+    $action = $task.Definition.Actions.Item(1)
+    if ($action.Path -ine $foreignPath -or $action.Arguments -cne $foreignArguments) {
+        throw 'Refusing to delete a task other than the smoke fixture.'
+    }
+    $root.DeleteTask($name, 0)
+    exit 0
+}
 [Console]::Write($task.Definition.Actions.Item(1).Path)
 """
     result = subprocess.run(
         ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+        env=os.environ | {"BITCADENCE_SMOKE_TASK_OP": operation},
         capture_output=True, encoding="utf-8", errors="replace", timeout=15,
     )
     if result.returncode:
@@ -84,6 +108,29 @@ def main():
             "USERPROFILE": str(profile), "HOME": str(profile),
             "WEBVIEW2_USER_DATA_FOLDER": str(Path(directory) / "webview"),
         }
+
+        def uninstall():
+            if uninstaller.is_file():
+                # _?= keeps the real exit code and lets NSIS delete the installed file.
+                copy = Path(directory) / "uninstall.exe"
+                shutil.copyfile(uninstaller, copy)
+                subprocess.run(
+                    f'"{copy}" /S _?={install_dir}', executable=copy,
+                    check=True, timeout=160,
+                )
+
+        foreign = task_path("create-foreign")
+        try:
+            result = subprocess.run([str(installer), "/S"], check=False, timeout=160)
+            assert result.returncode != 0, "Setup accepted a conflicting sign-in task."
+            assert task_path() == foreign
+            assert not desktop.exists() and not pythonw.exists() and not uninstaller.exists()
+            log = Path(os.environ["TEMP"]) / "BitCadence-runtime-setup.log"
+            assert "belongs to a different BitCadence installation" in log.read_text(encoding="utf-16-le")
+        finally:
+            task_path("remove-foreign")
+        print("Setup refused a foreign sign-in task before copying app files.", flush=True)
+
         try:
             run(installer, "/S")
             assert desktop.is_file() and uninstaller.is_file() and pythonw.is_file()
@@ -107,21 +154,27 @@ def main():
             assert config.read_bytes() == original
             print("In-place install drained the running runtime to exit 0 and restarted it.", flush=True)
         finally:
-            if uninstaller.is_file():
-                # Running a copied uninstaller with _?= keeps the actual exit code and
-                # lets NSIS delete the installed file. NSIS reads _?= as the
-                # unquoted remainder of the raw Windows command line.
-                copy = Path(directory) / "uninstall.exe"
-                shutil.copyfile(uninstaller, copy)
-                subprocess.run(
-                    f'"{copy}" /S _?={install_dir}', executable=copy,
-                    check=True, timeout=160,
-                )
+            uninstall()
 
-    assert not task_path(), "Silent uninstall left the per-user scheduled task registered."
-    assert not desktop.exists() and not pythonw.exists() and not uninstaller.exists()
-    assert config.read_bytes() == original
-    print("Silent uninstall removed app files and bootstrap and preserved the config bytes.", flush=True)
+        assert not task_path(), "Silent uninstall left the per-user scheduled task registered."
+        assert not desktop.exists() and not pythonw.exists() and not uninstaller.exists()
+        assert config.read_bytes() == original
+        print("Silent uninstall removed app files and bootstrap and preserved the config bytes.", flush=True)
+
+        try:
+            run(installer, "/S")
+            run(pythonw.with_name("python.exe"), "-B", "-m", "mco.runtime.installer", "uninstall")
+            foreign = task_path("create-foreign")
+            try:
+                uninstall()
+                assert task_path() == foreign
+                assert not desktop.exists() and not pythonw.exists() and not uninstaller.exists()
+                assert config.read_bytes() == original
+            finally:
+                task_path("remove-foreign")
+        finally:
+            uninstall()
+        print("Silent uninstall removed app files and left the foreign sign-in task intact.", flush=True)
 
 
 if __name__ == "__main__":

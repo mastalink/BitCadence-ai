@@ -59,9 +59,39 @@ Get-ChildItem -LiteralPath "$payload/site-packages/pywin32_system32" -Filter '*.
     Copy-Item -Destination $payload
 & "$payload/python.exe" -B -c "import sys, pathlib, win32cred, mco.runtime.installer; root = pathlib.Path(sys.executable).parent; assert all(pathlib.Path(p).is_relative_to(root) for p in sys.path); assert pathlib.Path(win32cred.__file__).is_relative_to(root)"
 
-Push-Location (Join-Path $PSScriptRoot 'app')
+# Tauri's normal maintenance page offers to run the old uninstaller first.
+# Always replace an existing BitCadence runtime in place so it can be restored.
+$template = Join-Path $PSScriptRoot 'app/windows/installer.generated.nsi'
+$tauriTemplate = 'https://raw.githubusercontent.com/tauri-apps/tauri/tauri-cli-v2.12.6/crates/tauri-bundler/src/bundle/windows/nsis/installer.nsi'
+$templateHash = 'D00089D3B1A2C4A30D7B6E098079100CB8F25E980F84D4515ACA4597B95E967D'
+if (Test-Path -LiteralPath $template) { throw 'The generated NSIS template already exists.' }
+Invoke-WebRequest -Uri $tauriTemplate -OutFile $template
 try {
-    ../ui/node_modules/.bin/tauri.cmd build --ci --target x86_64-pc-windows-msvc --config tauri.installer.conf.json -- --locked
+    if ((Get-FileHash -LiteralPath $template -Algorithm SHA256).Hash -ne $templateHash) {
+        throw 'The Tauri NSIS template failed SHA-256 verification.'
+    }
+    $page = 'Function PageReinstall'
+    $inPlace = @'
+Function PageReinstall
+  ReadRegStr $R7 SHCTX "${MANUPRODUCTKEY}" ""
+  ${If} $R7 != ""
+    ${If} ${FileExists} "$R7\bitcadence-runtime\python.exe"
+      Abort ; Skip the maintenance page for a bundled runtime.
+    ${EndIf}
+  ${EndIf}
+'@
+    $upstreamTemplate = [IO.File]::ReadAllText($template)
+    $pageDefinition = '(?m)^' + [regex]::Escape($page) + '(?=\r?$)'
+    if ([regex]::Matches($upstreamTemplate, $pageDefinition).Count -ne 1) {
+        throw 'The pinned Tauri template changed its maintenance page definition.'
+    }
+    [IO.File]::WriteAllText($template, [regex]::Replace($upstreamTemplate, $pageDefinition, { param($match) $inPlace }))
+    Push-Location (Join-Path $PSScriptRoot 'app')
+    try {
+        ../ui/node_modules/.bin/tauri.cmd build --ci --target x86_64-pc-windows-msvc --config tauri.installer.conf.json -- --locked
+    } finally {
+        Pop-Location
+    }
 } finally {
-    Pop-Location
+    Remove-Item -LiteralPath $template
 }

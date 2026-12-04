@@ -51,8 +51,10 @@ if ($env:BITCADENCE_BOOTSTRAP_XML) {
     } elseif ($operation -eq 'start') {
         $null = $task.Run($null)
         [Console]::Write('started')
+    } elseif ($operation -eq 'stop') {
+        if ($task.State -in 2, 4) { $task.Stop(0) }
     } else {
-        if ($task.State -eq 4) { $task.Stop(0) }
+        if ($task.State -in 2, 4) { $task.Stop(0) }
         $root.DeleteTask($name, 0)
     }
 }
