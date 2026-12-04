@@ -147,18 +147,20 @@ inside the runtime, the gateway, the desktop process or the webview.
 Atomic job claims already exist (the gateway's `lease_next` uses an atomic lease arbiter; a lost race falls through to
 the next job) and are covered by a fault test rather than new code.
 
-## 9. Threat model (summary)
+## 9. Threat model
 
-| Asset | Threat | Control |
+| Trust boundary | Threat | Implemented controls and remaining exposure |
 |---|---|---|
-| Gateway and runtime tokens | theft from the UI or logs | tokens never reach the webview; Rust holds them; credential store; log redaction |
-| Owner authority | a process acting as owner by default | every spawn carries an explicit identity; owner actions require a verified grant |
-| Plugin execution | swapped executable or script | executable-integrity pinning; review on change |
-| Command injection | crafted parameters | typed parameters, one argv element each, no shell |
-| Desktop webview | XSS -> privileged calls | strict CSP, isolation, minimal capabilities, method+path allowlist |
-| External publishing | wrong or duplicate post | ADR 0005: authorization, consent, kill switches, idempotency, reconciliation |
-| Local control API | other local users | loopback only, per-user tokens, SID-restricted mutex and pipes |
-| Deployment privacy | private details in the public repo | invariant 13; CI neutrality check plus a private denylist |
+| Build inputs and Windows installer | Dependency substitution, a modified setup executable or a forged download | The NSIS build verifies the embedded Python and upstream installer-template hashes and installs wheels using hash-locked inputs. Rust and frontend production dependency audits run in CI. Release preparation emits SHA-256 checksums and a software bill of materials. The installer is unsigned pending the G4 signing decision. A checksum establishes integrity only when the expected digest came from a trusted channel. |
+| Windows user and runtime upgrade | A setup instance replaces an active runtime or claims an existing task it does not own | Setup uses the signed-in user's per-user task. It checks ownership of the task and runtime heartbeat, stages the new tree, drains the owned runtime, swaps the bundle, and checks readiness. A failed start restores the previous bundle and restarts the previous runtime when it had been active. The user's own files and code remain within the same Windows account boundary. |
+| Runtime and local control API | Another local user reaches runtime control or impersonates the supervisor | Runtime control is loopback-only with separate credentials. The mutex and pipes are scoped to the user SID. The runtime remains authoritative independently of every client. |
+| Plugin manifests, files, and execution | A changed executable, script or manifest acquires previously approved authority. Parameters are interpreted as shell input. | First use requires approval and pins the manifest, resolved executables and script files. Changes pause the plugin for review. Typed parameters map to individual arguments without a shell, and the runtime verifies owner grants and checks STOP before side effects. Plugins run as external processes with the OS account's access. Approval is a code trust decision and does not provide sandboxing. |
+| Plugin views and native gateway bridge | An untrusted document exceeds parser limits or presents executable UI content | The desktop renders a fixed set of declarative components. The native bridge bounds HTTP response and WebSocket frame sizes, projects wire responses into fixed types, and keeps credentials out of the webview. CI exercises bounded, seeded mutations of manifest, view, and gateway inputs. |
+| Desktop webview | Script injection invokes privileged native commands | The webview has a restrictive CSP, an isolation layer, minimal command capabilities, and a method and path allowlist for native gateway reads. The desktop keeps native gateway credentials in the OS credential store and does not expose them through IPC. |
+| Browser web console | A hostile site frames the console, or a same-origin script reads credentials or submits a mutation | The static UI uses a same-origin CSP and denies framing. Gateway authorization governs API requests. The web client rejects redirects for authenticated fetches and only uses a saved token for a matching origin or an unscoped legacy entry. OIDC session cookies are HttpOnly and SameSite=Lax, with Secure enabled by default. Legacy bearer tokens in browser storage remain readable to same-origin scripts. The browser has no native desktop IPC or runtime control channel. |
+| Owner authority and audit | A process acts as owner implicitly, or a plugin action cannot be attributed | Processes carry an explicit identity. Sensitive actions require a verified short-lived grant. Plugin actions are recorded in a hash-chained log. |
+| External publishing | A job publishes to the wrong destination or repeats a post | ADR 0005 defines consent, authorization, kill switches, idempotency and reconciliation. |
+| Public repository | Deployment details enter the public product | Architectural invariant 13 and CI neutrality checks apply to source, docs, fixtures and artifacts. Deployments may use a private denylist for additional checks. |
 
 ## 10. Architectural invariants
 
