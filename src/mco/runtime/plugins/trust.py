@@ -120,11 +120,15 @@ def _resolve_command(command: Command, root: Path) -> tuple[tuple[str, ...], dic
     return tuple(raw), files
 
 
+def parse_manifest(raw: bytes) -> Manifest:
+    return Manifest.model_validate(tomllib.loads(raw.decode("utf-8")))
+
+
 def inspect_plugin(path: Path, *, hashes: dict[Path, str] | None = None) -> Candidate:
     source = path.absolute()
     path = source.resolve(strict=True)
     raw = path.read_bytes()
-    model = Manifest.model_validate(tomllib.loads(raw.decode("utf-8")))
+    model = parse_manifest(raw)
     files: dict[str, FilePin] = {}
     commands: dict[str, tuple[str, ...]] = {}
     digests = {} if hashes is None else hashes

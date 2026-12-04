@@ -22,7 +22,7 @@ tauri-plugin-single-instance = "=2.5.5"
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification = "=0.8.1"
 windows-registry = "=0.6.1"
-windows-sys = { version = "=0.61.2", features = ["Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "=0.61.2", features = ["Win32_UI_WindowsAndMessaging", "Win32_System_Diagnostics_ToolHelp", "Win32_System_ProcessStatus", "Win32_System_Threading"] }
 
 [dev-dependencies]
 tokio = { version = "=1.54.1", features = ["macros", "rt", "sync", "time"] }

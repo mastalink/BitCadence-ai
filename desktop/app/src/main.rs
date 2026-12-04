@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![deny(unsafe_code)]
 
+mod budgets;
 mod cockpit;
 mod confirm;
 mod inventory;
@@ -10,6 +11,7 @@ mod shell;
 
 use std::{
     io::{self, Write},
+    sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
 };
 
@@ -103,6 +105,7 @@ async fn gateway_job_events(
 async fn gateway_next_event(
     clients: tauri::State<'_, NativeClients>,
 ) -> Result<GatewayEvent, GatewayError> {
+    clients.gateway()?;
     let mut events = clients
         .events
         .try_lock()
@@ -112,6 +115,8 @@ async fn gateway_next_event(
 
 struct SelfTest {
     started: Instant,
+    budgets: bool,
+    reported: AtomicBool,
 }
 
 #[tauri::command]
@@ -142,20 +147,44 @@ fn report_first_paint(
         return Err("Offline screen did not paint".into());
     }
 
+    if test.reported.swap(true, Ordering::AcqRel) {
+        return Ok(false);
+    }
+    let elapsed_ms = test.started.elapsed().as_secs_f64() * 1000.0;
+    if test.budgets {
+        std::thread::spawn(move || {
+            let result = match budgets::run(&app, elapsed_ms) {
+                Ok(report) => report,
+                Err(error) => serde_json::json!({
+                    "ok": false,
+                    "startup_to_paint_report_ms": elapsed_ms,
+                    "error": error
+                }),
+            };
+            let ok = result["ok"].as_bool() == Some(true);
+            finish_self_test(&app, result, ok);
+        });
+        return Ok(false);
+    }
     let result = serde_json::json!({
         "ok": true,
         "first_paint_ms": first_paint_ms,
         "first_contentful_paint_ms": first_contentful_paint_ms,
-        "startup_to_paint_report_ms": test.started.elapsed().as_secs_f64() * 1000.0,
+        "startup_to_paint_report_ms": elapsed_ms,
         "runtime_state": "offline",
         "offline_visible": offline_visible
     });
-    if let Err(error) = writeln!(io::stdout().lock(), "{result}") {
-        app.exit(1);
-        return Err(error.to_string());
-    }
-    app.exit(0);
+    finish_self_test(&app, result, true);
     Ok(false)
+}
+
+fn finish_self_test(app: &tauri::AppHandle, result: serde_json::Value, ok: bool) {
+    if let Err(error) = writeln!(io::stdout().lock(), "{result}") {
+        eprintln!("Could not write self-test report: {error}");
+        app.exit(1);
+        return;
+    }
+    app.exit(i32::from(!ok));
 }
 
 fn main() {
@@ -163,7 +192,10 @@ fn main() {
     let args: Vec<String> = std::env::args_os()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    let self_test = args.len() == 2 && args[1] == "--self-test";
+    let budget_test = args
+        .get(1..)
+        .is_some_and(|args| args == ["--self-test", "--budgets"]);
+    let self_test = budget_test || (args.len() == 2 && args[1] == "--self-test");
     let launch_route = shell::link_from_args(&args);
     let mut builder = tauri::Builder::default();
     if !self_test {
@@ -176,7 +208,11 @@ fn main() {
         }));
     }
     let result = builder
-        .manage(self_test.then_some(SelfTest { started }))
+        .manage(self_test.then_some(SelfTest {
+            started,
+            budgets: budget_test,
+            reported: AtomicBool::new(false),
+        }))
         .manage(shell::Navigation::default())
         .manage(shell::CloseToTray::default())
         .manage(cockpit::Cockpit::default())
@@ -191,25 +227,30 @@ fn main() {
             if let Some(route) = launch_route {
                 app.state::<shell::Navigation>().push(route);
             }
-            if !self_test {
+            if budget_test {
+                shell::install_tray(app.handle())?;
+            } else if !self_test {
                 // The window works without a tray, so a tray failure is reported and not fatal.
                 if let Err(error) = shell::install_tray(app.handle()) {
                     eprintln!("Tray icon unavailable: {error}");
                 }
             }
-            let mco_home = app
-                .path()
-                .home_dir()
-                .map(|home| home.join(".mco"))
-                .map_err(|_| RuntimeError::Offline);
-            app.manage(plugins::Plugins::new(mco_home.clone()));
-            let runtime = if self_test {
+            let mco_home = if self_test {
                 Err(RuntimeError::Offline)
             } else {
-                mco_home.and_then(RuntimeClient::new)
+                app.path()
+                    .home_dir()
+                    .map(|home| home.join(".mco"))
+                    .map_err(|_| RuntimeError::Offline)
             };
+            app.manage(plugins::Plugins::new(mco_home.clone()));
+            let runtime = mco_home.and_then(RuntimeClient::new);
             app.manage(NativeClients {
-                gateway: Gateway::new(),
+                gateway: if self_test {
+                    Err(GatewayError::NotEnrolled)
+                } else {
+                    Gateway::new()
+                },
                 events: Mutex::new(Events::default()),
                 runtime,
                 machine_control: Mutex::default(),
@@ -218,8 +259,14 @@ fn main() {
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
                     std::thread::sleep(Duration::from_secs(20));
-                    eprintln!("Timed out waiting for the offline screen to paint");
-                    handle.exit(1);
+                    if !handle
+                        .state::<Option<SelfTest>>()
+                        .as_ref()
+                        .is_some_and(|test| test.reported.load(Ordering::Acquire))
+                    {
+                        eprintln!("Timed out waiting for the offline screen to paint");
+                        handle.exit(1);
+                    }
                 });
             }
             Ok(())

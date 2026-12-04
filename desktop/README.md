@@ -156,6 +156,20 @@ python tests/smoke_windows.py target/release/bitcadence-desktop.exe
 
 The smoke test captures `--self-test` stdout and checks for the offline screen in a fresh profile. It verifies the executable's GUI subsystem and observes both launches for unexpected child processes and visible console windows. The normal launch stays open for 60 seconds. Run in an interactive Windows session with WebView2 installed.
 
+Measure the desktop budgets from the same locally built release executable in an interactive Windows session:
+
+```powershell
+python tests/smoke_windows.py target/release/bitcadence-desktop.exe --budgets
+```
+
+This runs `--self-test --budgets` with a fresh profile and no live connections. The startup timer runs from native
+entry to the first contentful paint report from the offline screen. The desktop samples the open window, hides it
+using the normal tray behavior, then samples it hidden. Each phase settles for five seconds and samples every
+500 ms for ten seconds. RSS is the peak sum of Windows working sets in the desktop process tree, including WebView2
+and any shared pages counted in each process. The CPU value is the higher of the two idle averages, with 100% equal
+to one fully occupied logical CPU. The JSON reports raw milliseconds, percent and bytes (one MB is 1,000,000 bytes).
+The command exits 1 if a limit is exceeded or a measurement fails.
+
 For UI-only development run `pnpm dev` from `ui/`.
 
 ## Install on Windows
