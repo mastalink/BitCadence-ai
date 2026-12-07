@@ -1,6 +1,6 @@
 use std::fmt::Write;
 
-use chrono::{Datelike, Duration, NaiveDate, NaiveTime, Timelike};
+use time::{Date, Duration, Time, Weekday};
 
 use crate::json::Value;
 
@@ -122,25 +122,13 @@ fn float(output: &mut String, value: f64) {
 }
 
 pub(crate) fn timestamp(text: &str) -> Option<(String, Option<String>)> {
-    let (date, tail) = [
-        (10, "%Y-%m-%d"),
-        (8, "%Y%m%d"),
-        (10, "%G-W%V-%u"),
-        (8, "%GW%V%u"),
-    ]
-    .into_iter()
-    .find_map(|(end, pattern)| {
-        let date_text = text.get(..end)?;
-        if !date_text.as_bytes().first()?.is_ascii_digit() {
-            return None;
-        }
-        let date = NaiveDate::parse_from_str(date_text, pattern).ok()?;
-        // Chrono accepts some relaxed spellings. ISO fields here have fixed widths.
-        (date.format(pattern).to_string() == date_text).then_some((date, text.get(end..)?))
+    let (date, tail) = [10, 8].into_iter().find_map(|end| {
+        let date = iso_date(text.get(..end)?.as_bytes())?;
+        Some((date, text.get(end..)?))
     })?;
     let tail = tail.get(tail.chars().next()?.len_utf8()..)?;
     let (clock, offset) = if let Some(clock) = tail.strip_suffix('Z') {
-        (clock, Duration::zero())
+        (clock, Duration::ZERO)
     } else {
         let split = tail.find(['+', '-'])?;
         let (clock, zone) = tail.split_at(split);
@@ -162,16 +150,47 @@ pub(crate) fn timestamp(text: &str) -> Option<(String, Option<String>)> {
         )
     };
     let (hours, minutes, seconds, micros) = time_parts(clock)?;
-    let time = NaiveTime::from_hms_micro_opt(hours, minutes, seconds, micros)?;
-    let utc = date.and_time(time).checked_sub_signed(offset)?;
+    let time = Time::from_hms_micro(hours as u8, minutes as u8, seconds as u8, micros).ok()?;
+    let utc = date.with_time(time).checked_sub(offset)?;
     if !(1..=9999).contains(&utc.year()) || date.year() == 0 {
         return None;
     }
-    let base = utc.format("%Y-%m-%dT%H:%M:%S");
-    let micros = utc.nanosecond() / 1000;
+    let (year, month, day) = utc.date().to_calendar_date();
+    let (hours, minutes, seconds) = utc.as_hms();
+    let base = format!(
+        "{year:04}-{:02}-{day:02}T{hours:02}:{minutes:02}:{seconds:02}",
+        u8::from(month)
+    );
+    let micros = utc.microsecond();
     let normalized = format!("{base}.{micros:06}+00:00");
     let legacy = (micros == 0).then(|| format!("{base}+00:00"));
     Some((normalized, legacy))
+}
+
+fn iso_date(text: &[u8]) -> Option<Date> {
+    let year = (two_digits(text.get(..2)?)? * 100 + two_digits(text.get(2..4)?)?) as i32;
+    match text.get(4..)? {
+        [b'-', b'W', a, b, b'-', day] | [b'W', a, b, day] => {
+            let week = two_digits(&[*a, *b])? as u8;
+            let day = match day {
+                b'1' => Weekday::Monday,
+                b'2' => Weekday::Tuesday,
+                b'3' => Weekday::Wednesday,
+                b'4' => Weekday::Thursday,
+                b'5' => Weekday::Friday,
+                b'6' => Weekday::Saturday,
+                b'7' => Weekday::Sunday,
+                _ => return None,
+            };
+            Date::from_iso_week_date(year, week, day).ok()
+        }
+        [b'-', a, b, b'-', c, d] | [a, b, c, d] => {
+            let month = (two_digits(&[*a, *b])? as u8).try_into().ok()?;
+            let day = two_digits(&[*c, *d])? as u8;
+            Date::from_calendar_date(year, month, day).ok()
+        }
+        _ => None,
+    }
 }
 
 fn time_parts(text: &str) -> Option<(u32, u32, u32, u32)> {
@@ -211,5 +230,24 @@ fn two_digits(digits: &[u8]) -> Option<u32> {
     match digits {
         [a @ b'0'..=b'9', b @ b'0'..=b'9'] => Some(u32::from(a - b'0') * 10 + u32::from(b - b'0')),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::timestamp;
+
+    #[test]
+    fn timestamp_keeps_compact_and_iso_week_forms() {
+        let expected = timestamp("2021-01-03T00:01:02.123456Z");
+        assert_eq!(
+            expected,
+            Some(("2021-01-03T00:01:02.123456+00:00".into(), None))
+        );
+        assert_eq!(timestamp("20210103T000102,123456Z"), expected);
+        assert_eq!(timestamp("2020-W53-6T23:01:02.123456-01:00"), expected);
+        assert_eq!(timestamp("2020W537T000102.123456+0000"), expected);
+        assert_eq!(timestamp("2021-W53-1T00:01:02Z"), None);
+        assert_eq!(timestamp("0001-01-01T00:00:00+01:00"), None);
     }
 }

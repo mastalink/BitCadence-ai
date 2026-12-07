@@ -2,6 +2,8 @@
 #![deny(unsafe_code)]
 
 mod credentials;
+#[cfg(test)]
+mod parser_fuzz;
 mod project;
 #[cfg(test)]
 mod tests;
@@ -225,13 +227,7 @@ impl Gateway {
     }
 
     async fn approvals_with(&self, credential: &Credential) -> Result<Approvals, GatewayError> {
-        #[derive(Deserialize)]
-        struct View {
-            jobs: Vec<Value>,
-            #[serde(default)]
-            truncated: bool,
-        }
-        let view: View = self.get(credential, APPROVALS, &[]).await?;
+        let view: ApprovalView = self.get(credential, APPROVALS, &[]).await?;
         let scrub = Scrub {
             secret: &credential.token,
         };
@@ -289,8 +285,19 @@ impl Gateway {
             }
             document.extend_from_slice(&chunk);
         }
-        serde_json::from_slice(&document).map_err(|_| GatewayError::InvalidResponse)
+        decode(&document)
     }
+}
+
+fn decode<T: DeserializeOwned>(document: &[u8]) -> Result<T, GatewayError> {
+    serde_json::from_slice(document).map_err(|_| GatewayError::InvalidResponse)
+}
+
+#[derive(Deserialize)]
+struct ApprovalView {
+    jobs: Vec<Value>,
+    #[serde(default)]
+    truncated: bool,
 }
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -379,8 +386,7 @@ async fn connect(credential: &Credential) -> Result<Socket, GatewayError> {
     while let Some(Ok(message)) = socket.next().await {
         match message {
             Message::Text(text) => {
-                let frame: Frame = serde_json::from_str(text.as_str())
-                    .map_err(|_| GatewayError::InvalidResponse)?;
+                let frame: Frame = decode(text.as_bytes())?;
                 return if frame.kind == "authenticated"
                     && frame.payload.and_then(|payload| payload.success) == Some(true)
                 {
@@ -396,18 +402,17 @@ async fn connect(credential: &Credential) -> Result<Socket, GatewayError> {
     Err(GatewayError::Rejected)
 }
 
-async fn activity(socket: &mut Socket) -> Result<GatewayEvent, GatewayError> {
-    #[derive(Deserialize)]
-    struct EventHeader {
-        #[serde(rename = "type")]
-        kind: String,
-    }
+#[derive(Deserialize)]
+struct EventHeader {
+    #[serde(rename = "type")]
+    kind: String,
+}
 
+async fn activity(socket: &mut Socket) -> Result<GatewayEvent, GatewayError> {
     while let Some(Ok(message)) = socket.next().await {
         match message {
             Message::Text(text) => {
-                let frame: EventHeader = serde_json::from_str(text.as_str())
-                    .map_err(|_| GatewayError::InvalidResponse)?;
+                let frame: EventHeader = decode(text.as_bytes())?;
                 if frame.kind == "event" {
                     return Ok(GatewayEvent::Activity);
                 }

@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -168,6 +169,7 @@ def run_desktop(executable, env, *, self_test, watch_seconds):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
+    parser.add_argument("--budgets", action="store_true", help="Measure budgets in a fresh offline profile")
     parser.add_argument("--seconds", type=float, default=60)
     args = parser.parse_args()
     require(math.isfinite(args.seconds) and args.seconds > 0, "Watch duration must be positive")
@@ -182,6 +184,19 @@ def main():
             "HOME": str(profile),
             "WEBVIEW2_USER_DATA_FOLDER": str(Path(temporary) / "webview"),
         }
+        if args.budgets:
+            run = subprocess.run(
+                [str(executable), "--self-test", "--budgets"],
+                env=env, capture_output=True, text=True, timeout=65, check=False,
+            )
+            print(run.stdout, end="", flush=True)
+            if run.stderr:
+                print(run.stderr, end="", file=sys.stderr, flush=True)
+            if run.returncode == 0:
+                report = json.loads(run.stdout)
+                require(report.get("ok") is True and "measurements" in report,
+                        "Budget self-test exited without a successful measurement report")
+            raise SystemExit(run.returncode)
         result = json.loads(run_desktop(executable, env, self_test=True, watch_seconds=0))
         require(result["ok"] is True and result["runtime_state"] == "offline", "Expected the runtime to be offline")
         require(result["offline_visible"] is True, "Expected the offline indicator to be visible")
