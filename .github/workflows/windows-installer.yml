@@ -24,7 +24,7 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24.22.1'
           package-manager-cache: false
@@ -56,7 +56,7 @@ jobs:
           Copy-Item desktop/app/bitcadence-runtime sbom-inputs/ -Recurse
       - name: Generate CycloneDX SBOM
         if: inputs.prepare-release
-        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           path: sbom-inputs
           format: cyclonedx-json
