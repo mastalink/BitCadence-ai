@@ -56,6 +56,15 @@ The runtime itself still uses the installation that registered the task.
 or `--gateway-port` options in the task arguments. Verify the resolved `child_python` in
 the heartbeat with `bitcadence runtime status --json`.
 
+For a child environment that provides the older CLI scheduler, pass
+`--scheduler-module "mco.cli schedule run --interval 30"` to `runtime run` or
+`runtime install-bootstrap`. The runtime selects the flag first, then
+`BITCADENCE_SCHEDULER_MODULE`, then `mco.runtime.scheduler_child`. The first word
+is the module passed to Python's `-m` switch. The remaining words are arguments to that
+module. The runtime supplies `--gateway-url` for its default scheduler module when it
+supervises the gateway on a custom port. Bootstrap saves the override as one task argument,
+and the heartbeat records the selected command as `scheduler_module`.
+
 The Scheduled Task starts a windowless launcher, which runs `python.exe` inside the
 hidden-console adapter and waits for its exit. A manual duplicate start returns 3. The
 launcher maps that result to 0 and ends without consuming a retry. A deliberate stop also

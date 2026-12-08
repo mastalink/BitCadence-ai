@@ -15,7 +15,7 @@ import xml.etree.ElementTree as ET
 from mco.agentd.tokens import current_user_sid
 
 from .paths import BOOTSTRAP_STATUS_FILE, HEARTBEAT_FILE, RuntimePaths, atomic_write, interpreter_flags, read_json_object
-from .supervision import CHILD_PYTHON_ENV, resolve_child_python
+from .supervision import CHILD_PYTHON_ENV, resolve_child_python, resolve_scheduler_module, split_scheduler_module
 
 
 NAMESPACE = "http://schemas.microsoft.com/windows/2004/02/mit/task"
@@ -89,7 +89,8 @@ def unregister_task(name: str, sid: str) -> None:
 
 def install_bootstrap(
     paths: RuntimePaths, export: Path | None = None, *, python: Path | None = None, source: Path | None = None,
-    child_python: Path | None = None, no_gateway: bool = False, no_scheduler: bool = False,
+    child_python: Path | None = None, scheduler_module: str | None = None,
+    no_gateway: bool = False, no_scheduler: bool = False,
     gateway_port: int | None = None,
 ) -> Path:
     if os.name != "nt":
@@ -98,6 +99,10 @@ def install_bootstrap(
     runtime_args: list[str] = []
     if selected_python is not None:
         runtime_args.extend(["--child-python", selected_python])
+    selected_scheduler = resolve_scheduler_module(scheduler_module)
+    if selected_scheduler is not None:
+        split_scheduler_module(selected_scheduler)
+        runtime_args.extend(["--scheduler-module", selected_scheduler])
     if no_gateway:
         runtime_args.append("--no-gateway")
     if no_scheduler:

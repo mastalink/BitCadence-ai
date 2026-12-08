@@ -6730,7 +6730,7 @@
       "hidden": false,
       "help": "Register the current user's Windows sign-in task and export its XML as UTF-16.",
       "source": "src/mco/runtime/cli.py",
-      "line": 84,
+      "line": 94,
       "inherited_groups": [
         "mco",
         "mco runtime"
@@ -6783,6 +6783,30 @@
           "path_readable": true,
           "path_writable": false,
           "anchor": "cli-mco-runtime-install-bootstrap-param-child-python"
+        },
+        {
+          "name": "scheduler_module",
+          "kind": "option",
+          "tokens": [
+            "--scheduler-module"
+          ],
+          "type": "TEXT",
+          "required": false,
+          "default": null,
+          "multiple": false,
+          "nargs": 1,
+          "is_flag": false,
+          "hidden": false,
+          "help": "Save the legacy scheduler module and optional arguments (fallback: BITCADENCE_SCHEDULER_MODULE).",
+          "prompt": null,
+          "envvar": null,
+          "choices": null,
+          "min": null,
+          "max": null,
+          "path_exists": null,
+          "path_readable": null,
+          "path_writable": null,
+          "anchor": "cli-mco-runtime-install-bootstrap-param-scheduler-module"
         },
         {
           "name": "no_gateway",
@@ -6894,7 +6918,7 @@
       "hidden": false,
       "help": "Maintenance mode: the runtime stays up, its children are stopped and schedules are held.",
       "source": "src/mco/runtime/cli.py",
-      "line": 161,
+      "line": 177,
       "inherited_groups": [
         "mco",
         "mco runtime"
@@ -6962,7 +6986,7 @@
       "hidden": false,
       "help": "Restore the previous last-known-good fleet configuration.",
       "source": "src/mco/runtime/cli.py",
-      "line": 186,
+      "line": 202,
       "inherited_groups": [
         "mco",
         "mco runtime"
@@ -7135,6 +7159,30 @@
           "anchor": "cli-mco-runtime-run-param-child-python"
         },
         {
+          "name": "scheduler_module",
+          "kind": "option",
+          "tokens": [
+            "--scheduler-module"
+          ],
+          "type": "TEXT",
+          "required": false,
+          "default": null,
+          "multiple": false,
+          "nargs": 1,
+          "is_flag": false,
+          "hidden": false,
+          "help": "Legacy scheduler module and optional arguments (fallback: BITCADENCE_SCHEDULER_MODULE, then mco.runtime.scheduler_child).",
+          "prompt": null,
+          "envvar": null,
+          "choices": null,
+          "min": null,
+          "max": null,
+          "path_exists": null,
+          "path_readable": null,
+          "path_writable": null,
+          "anchor": "cli-mco-runtime-run-param-scheduler-module"
+        },
+        {
           "name": "help",
           "kind": "option",
           "tokens": [
@@ -7172,7 +7220,7 @@
       "hidden": false,
       "help": "Show the runtime's state. Exit 1 when it should be running and is not (crashed, dead or silent).",
       "source": "src/mco/runtime/cli.py",
-      "line": 143,
+      "line": 157,
       "inherited_groups": [
         "mco",
         "mco runtime"
@@ -7240,7 +7288,7 @@
       "hidden": false,
       "help": "Stop the runtime and its children deliberately (it exits 0 and is not restarted).",
       "source": "src/mco/runtime/cli.py",
-      "line": 119,
+      "line": 133,
       "inherited_groups": [
         "mco",
         "mco runtime"
@@ -7308,7 +7356,7 @@
       "hidden": false,
       "help": "Remove the current user's Windows sign-in task.",
       "source": "src/mco/runtime/cli.py",
-      "line": 107,
+      "line": 121,
       "inherited_groups": [
         "mco",
         "mco runtime"

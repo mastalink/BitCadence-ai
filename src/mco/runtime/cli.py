@@ -62,20 +62,30 @@ def run(
     child_python: Optional[Path] = typer.Option(
         None, "--child-python", help="Python executable for supervised children (fallback: BITCADENCE_CHILD_PYTHON).",
     ),
+    scheduler_module: Optional[str] = typer.Option(
+        None, "--scheduler-module",
+        help="Legacy scheduler module and optional arguments (fallback: BITCADENCE_SCHEDULER_MODULE, then mco.runtime.scheduler_child).",
+    ),
 ) -> None:
     """Run the runtime in the foreground. Exit 0 only after a deliberate stop; non-zero means it crashed."""
     from .core import Runtime
-    from .supervision import default_services, resolve_child_python
+    from .supervision import DEFAULT_SCHEDULER_MODULE, default_services, resolve_child_python, resolve_scheduler_module
 
     try:
         selected_python = resolve_child_python(child_python)
+        selected_scheduler = resolve_scheduler_module(scheduler_module)
+        if selected_scheduler is None:
+            selected_scheduler = DEFAULT_SCHEDULER_MODULE
+        services = default_services(
+            gateway=gateway, scheduler=scheduler, gateway_port=gateway_port, child_python=selected_python,
+            scheduler_module=selected_scheduler,
+        )
     except (OSError, ValueError) as exc:
         _fail(str(exc))
     runtime = Runtime(
-        services=default_services(
-            gateway=gateway, scheduler=scheduler, gateway_port=gateway_port, child_python=selected_python,
-        ),
+        services=services,
         child_python=selected_python,
+        scheduler_module=selected_scheduler,
         control_port=control_port or None,
     )
     raise typer.Exit(code=runtime.run())
@@ -87,6 +97,10 @@ def install_bootstrap(
     child_python: Optional[Path] = typer.Option(
         None, "--child-python", help="Python executable for supervised children (fallback: BITCADENCE_CHILD_PYTHON).",
     ),
+    scheduler_module: Optional[str] = typer.Option(
+        None, "--scheduler-module",
+        help="Save the legacy scheduler module and optional arguments (fallback: BITCADENCE_SCHEDULER_MODULE).",
+    ),
     no_gateway: bool = typer.Option(False, "--no-gateway", help="Start the runtime without the gateway child."),
     no_scheduler: bool = typer.Option(False, "--no-scheduler", help="Start the runtime without the legacy scheduler child."),
     gateway_port: Optional[int] = typer.Option(None, help="Loopback port for the supervised gateway."),
@@ -96,8 +110,8 @@ def install_bootstrap(
 
     try:
         path = install(
-            _paths(), xml, child_python=child_python, no_gateway=no_gateway,
-            no_scheduler=no_scheduler, gateway_port=gateway_port,
+            _paths(), xml, child_python=child_python, scheduler_module=scheduler_module,
+            no_gateway=no_gateway, no_scheduler=no_scheduler, gateway_port=gateway_port,
         )
     except (OSError, RuntimeError, ValueError) as exc:
         _fail(str(exc))
@@ -150,6 +164,8 @@ def status(as_json: bool = typer.Option(False, "--json", help="Print the heartbe
         typer.echo(f"Runtime: {state}")
         if beat and state in LIVE_STATES:
             typer.echo(f"  pid {beat.get('pid')}, control port {beat.get('control_port')}")
+            if beat.get("scheduler_module"):
+                typer.echo(f"  scheduler module: {beat['scheduler_module']}")
             if beat.get("config_error"):
                 typer.echo(f"  configuration: {beat['config_error']}")
             for name, child in sorted((beat.get("children") or {}).items()):
