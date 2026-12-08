@@ -59,13 +59,23 @@ def run(
     scheduler: bool = typer.Option(True, help="Run the legacy scheduler child when the board scheduler plugin is absent."),
     gateway_port: int = typer.Option(18789, help="Loopback port for the supervised gateway."),
     control_port: int = typer.Option(0, help="Loopback port for the control API (0: this user's default)."),
+    child_python: Optional[Path] = typer.Option(
+        None, "--child-python", help="Python executable for supervised children (fallback: BITCADENCE_CHILD_PYTHON).",
+    ),
 ) -> None:
     """Run the runtime in the foreground. Exit 0 only after a deliberate stop; non-zero means it crashed."""
     from .core import Runtime
-    from .supervision import default_services
+    from .supervision import default_services, resolve_child_python
 
+    try:
+        selected_python = resolve_child_python(child_python)
+    except (OSError, ValueError) as exc:
+        _fail(str(exc))
     runtime = Runtime(
-        services=default_services(gateway=gateway, scheduler=scheduler, gateway_port=gateway_port),
+        services=default_services(
+            gateway=gateway, scheduler=scheduler, gateway_port=gateway_port, child_python=selected_python,
+        ),
+        child_python=selected_python,
         control_port=control_port or None,
     )
     raise typer.Exit(code=runtime.run())
@@ -74,13 +84,22 @@ def run(
 @runtime_app.command("install-bootstrap")
 def install_bootstrap(
     xml: Optional[Path] = typer.Option(None, "--xml", help="Output path for the UTF-16 Scheduled Task XML."),
+    child_python: Optional[Path] = typer.Option(
+        None, "--child-python", help="Python executable for supervised children (fallback: BITCADENCE_CHILD_PYTHON).",
+    ),
+    no_gateway: bool = typer.Option(False, "--no-gateway", help="Start the runtime without the gateway child."),
+    no_scheduler: bool = typer.Option(False, "--no-scheduler", help="Start the runtime without the legacy scheduler child."),
+    gateway_port: Optional[int] = typer.Option(None, help="Loopback port for the supervised gateway."),
 ) -> None:
     """Register the current user's Windows sign-in task and export its XML as UTF-16."""
     from .bootstrap import install_bootstrap as install
 
     try:
-        path = install(_paths(), xml)
-    except (OSError, RuntimeError) as exc:
+        path = install(
+            _paths(), xml, child_python=child_python, no_gateway=no_gateway,
+            no_scheduler=no_scheduler, gateway_port=gateway_port,
+        )
+    except (OSError, RuntimeError, ValueError) as exc:
         _fail(str(exc))
     typer.echo(f"Bootstrap registered. Task XML: {path}")
 

@@ -6730,7 +6730,7 @@
       "hidden": false,
       "help": "Register the current user's Windows sign-in task and export its XML as UTF-16.",
       "source": "src/mco/runtime/cli.py",
-      "line": 74,
+      "line": 84,
       "inherited_groups": [
         "mco",
         "mco runtime"
@@ -6759,6 +6759,102 @@
           "path_readable": true,
           "path_writable": false,
           "anchor": "cli-mco-runtime-install-bootstrap-param-xml"
+        },
+        {
+          "name": "child_python",
+          "kind": "option",
+          "tokens": [
+            "--child-python"
+          ],
+          "type": "PATH",
+          "required": false,
+          "default": null,
+          "multiple": false,
+          "nargs": 1,
+          "is_flag": false,
+          "hidden": false,
+          "help": "Python executable for supervised children (fallback: BITCADENCE_CHILD_PYTHON).",
+          "prompt": null,
+          "envvar": null,
+          "choices": null,
+          "min": null,
+          "max": null,
+          "path_exists": false,
+          "path_readable": true,
+          "path_writable": false,
+          "anchor": "cli-mco-runtime-install-bootstrap-param-child-python"
+        },
+        {
+          "name": "no_gateway",
+          "kind": "option",
+          "tokens": [
+            "--no-gateway"
+          ],
+          "type": "BOOLEAN",
+          "required": false,
+          "default": false,
+          "multiple": false,
+          "nargs": 1,
+          "is_flag": true,
+          "hidden": false,
+          "help": "Start the runtime without the gateway child.",
+          "prompt": null,
+          "envvar": null,
+          "choices": null,
+          "min": null,
+          "max": null,
+          "path_exists": null,
+          "path_readable": null,
+          "path_writable": null,
+          "anchor": "cli-mco-runtime-install-bootstrap-param-no-gateway"
+        },
+        {
+          "name": "no_scheduler",
+          "kind": "option",
+          "tokens": [
+            "--no-scheduler"
+          ],
+          "type": "BOOLEAN",
+          "required": false,
+          "default": false,
+          "multiple": false,
+          "nargs": 1,
+          "is_flag": true,
+          "hidden": false,
+          "help": "Start the runtime without the legacy scheduler child.",
+          "prompt": null,
+          "envvar": null,
+          "choices": null,
+          "min": null,
+          "max": null,
+          "path_exists": null,
+          "path_readable": null,
+          "path_writable": null,
+          "anchor": "cli-mco-runtime-install-bootstrap-param-no-scheduler"
+        },
+        {
+          "name": "gateway_port",
+          "kind": "option",
+          "tokens": [
+            "--gateway-port"
+          ],
+          "type": "INTEGER",
+          "required": false,
+          "default": null,
+          "multiple": false,
+          "nargs": 1,
+          "is_flag": false,
+          "hidden": false,
+          "help": "Loopback port for the supervised gateway.",
+          "prompt": null,
+          "envvar": null,
+          "choices": null,
+          "min": null,
+          "max": null,
+          "path_exists": null,
+          "path_readable": null,
+          "path_writable": null,
+          "anchor": "cli-mco-runtime-install-bootstrap-param-gateway-port"
         },
         {
           "name": "help",
@@ -6798,7 +6894,7 @@
       "hidden": false,
       "help": "Maintenance mode: the runtime stays up, its children are stopped and schedules are held.",
       "source": "src/mco/runtime/cli.py",
-      "line": 142,
+      "line": 161,
       "inherited_groups": [
         "mco",
         "mco runtime"
@@ -6866,7 +6962,7 @@
       "hidden": false,
       "help": "Restore the previous last-known-good fleet configuration.",
       "source": "src/mco/runtime/cli.py",
-      "line": 167,
+      "line": 186,
       "inherited_groups": [
         "mco",
         "mco runtime"
@@ -7015,6 +7111,30 @@
           "anchor": "cli-mco-runtime-run-param-control-port"
         },
         {
+          "name": "child_python",
+          "kind": "option",
+          "tokens": [
+            "--child-python"
+          ],
+          "type": "PATH",
+          "required": false,
+          "default": null,
+          "multiple": false,
+          "nargs": 1,
+          "is_flag": false,
+          "hidden": false,
+          "help": "Python executable for supervised children (fallback: BITCADENCE_CHILD_PYTHON).",
+          "prompt": null,
+          "envvar": null,
+          "choices": null,
+          "min": null,
+          "max": null,
+          "path_exists": false,
+          "path_readable": true,
+          "path_writable": false,
+          "anchor": "cli-mco-runtime-run-param-child-python"
+        },
+        {
           "name": "help",
           "kind": "option",
           "tokens": [
@@ -7052,7 +7172,7 @@
       "hidden": false,
       "help": "Show the runtime's state. Exit 1 when it should be running and is not (crashed, dead or silent).",
       "source": "src/mco/runtime/cli.py",
-      "line": 124,
+      "line": 143,
       "inherited_groups": [
         "mco",
         "mco runtime"
@@ -7120,7 +7240,7 @@
       "hidden": false,
       "help": "Stop the runtime and its children deliberately (it exits 0 and is not restarted).",
       "source": "src/mco/runtime/cli.py",
-      "line": 100,
+      "line": 119,
       "inherited_groups": [
         "mco",
         "mco runtime"
@@ -7188,7 +7308,7 @@
       "hidden": false,
       "help": "Remove the current user's Windows sign-in task.",
       "source": "src/mco/runtime/cli.py",
-      "line": 88,
+      "line": 107,
       "inherited_groups": [
         "mco",
         "mco runtime"

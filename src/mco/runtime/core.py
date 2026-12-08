@@ -25,7 +25,7 @@ from typing import Any, Callable
 import psutil
 import uvicorn
 
-from mco import __version__
+from mco import __version__, quiet
 from mco.agentd.config import FleetConfigManager
 from mco.agentd.control import CONTROL_HOST
 from mco.agentd.logs import LogAggregator
@@ -79,6 +79,7 @@ class Runtime:
         *,
         adapter: Any = None,
         services: list[ServiceProcess] | None = None,
+        child_python: str | None = None,
         control_port: int | None = None,
         token_store: AgentdTokenStore | None = None,
         clock: Callable[[], float] = time.monotonic,
@@ -93,6 +94,7 @@ class Runtime:
         self.tick_interval = tick_interval
         self.serve_control = serve_control
         self.control_port = control_port
+        self.child_python = child_python or quiet.hidden_python()
         self.say = say
         self.adapter = adapter if adapter is not None else build_adapter()
         pidfile = self.paths.runtime / "children.pids"
@@ -110,7 +112,7 @@ class Runtime:
         if "foreign_owner" in inspect.signature(Supervisor.__init__).parameters:
             options["foreign_owner"] = self._foreign_owner  # never a second copy of a worker run by something else
         self._stop = threading.Event()
-        services = default_services() if services is None else services
+        services = default_services(child_python=self.child_python) if services is None else services
         # Select exactly one host at startup. An installed plugin that needs
         # approval or is paused must never fall back to the legacy child.
         manifest = self.paths.home / "plugins" / BOARD_SCHEDULER_PLUGIN / MANIFEST_NAME
@@ -121,6 +123,7 @@ class Runtime:
             self.adapter,
             stopping=self._stop,
             services=services,
+            child_python=child_python,
             **options,
         )
         self.manager = FleetConfigManager(self.paths.fleet)
@@ -174,6 +177,7 @@ class Runtime:
             "stop_active": stop_active(),
             "maintenance": self.maintenance,
             "control_port": self.control_port,
+            "child_python": self.child_python,
             "config_generation": self.config.generation,
             "config_error": self.config.last_error,
             "children": {
