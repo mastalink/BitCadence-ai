@@ -1519,14 +1519,20 @@ Register the current user's Windows sign-in task and export its XML as UTF-16.
 Run `bitcadence runtime install-bootstrap` from the account that will run the runtime.
 
 The task starts at the user's next sign-in. The default XML export is `~/.mco/runtime/bootstrap.xml`.
+The task saves any child interpreter and scheduler module overrides, service switches and gateway port for the runtime it starts.
 Follow the [runtime migration rules](../adr/0004-runtime-bootstrap-supervision.md#migration-rules)
 before enabling bootstrap on a machine with existing worker or service registrations.
 
-See the [install command implementation](../../src/mco/runtime/cli.py#L74).
+See the [install command implementation](../../src/mco/runtime/cli.py#L94).
 
 | Argument / option | Type and requirement | Default | Meaning |
 |---|---|---|---|
 | <a id="cli-mco-runtime-install-bootstrap-param-xml"></a>`--xml` | PATH; optional | `~/.mco/runtime/bootstrap.xml` | Output path for the UTF-16 Scheduled Task XML. |
+| <a id="cli-mco-runtime-install-bootstrap-param-child-python"></a>`--child-python` | PATH; optional | `BITCADENCE_CHILD_PYTHON`, if set | Save the resolved child interpreter in the task's arguments. |
+| <a id="cli-mco-runtime-install-bootstrap-param-scheduler-module"></a>`--scheduler-module` | TEXT; optional | `BITCADENCE_SCHEDULER_MODULE`, if set | Save the scheduler module and arguments as one task argument. |
+| <a id="cli-mco-runtime-install-bootstrap-param-no-gateway"></a>`--no-gateway` | BOOLEAN; flag; optional | off | Start the runtime without the gateway child. |
+| <a id="cli-mco-runtime-install-bootstrap-param-no-scheduler"></a>`--no-scheduler` | BOOLEAN; flag; optional | off | Start the runtime without the legacy scheduler child. |
+| <a id="cli-mco-runtime-install-bootstrap-param-gateway-port"></a>`--gateway-port` | INTEGER; optional | runtime default (`18789`) | Loopback port for the supervised gateway. |
 | <a id="cli-mco-runtime-install-bootstrap-param-help"></a>`--help` | BOOLEAN; flag; optional | unset | Show this message and exit. |
 
 <a id="cli-mco-runtime-maintenance"></a>
@@ -1540,7 +1546,7 @@ Usage example: `bitcadence runtime maintenance on`
 
 **If it fails / before changing state:** `on` stops work in progress, including the gateway. Check the job board first. The mode survives a restart.
 
-Implementation: [src/mco/runtime/cli.py:115](../../src/mco/runtime/cli.py#L115). Global/group options: [mco](#cli-mco), [mco runtime](#cli-mco-runtime).
+Implementation: [src/mco/runtime/cli.py:177](../../src/mco/runtime/cli.py#L177). Global/group options: [mco](#cli-mco), [mco runtime](#cli-mco-runtime).
 
 | Argument / option | Type and requirement | Default | Meaning / constraints |
 |---|---|---|---|
@@ -1558,7 +1564,7 @@ Usage example: `bitcadence runtime rollback`
 
 **If it fails / before changing state:** Workers whose settings differ are restarted. With no earlier generation it changes nothing and exits 1. While STOP is set the file is restored and applied after STOP is cleared.
 
-Implementation: [src/mco/runtime/cli.py:140](../../src/mco/runtime/cli.py#L140). Global/group options: [mco](#cli-mco), [mco runtime](#cli-mco-runtime).
+Implementation: [src/mco/runtime/cli.py:202](../../src/mco/runtime/cli.py#L202). Global/group options: [mco](#cli-mco), [mco runtime](#cli-mco-runtime).
 
 | Argument / option | Type and requirement | Default | Meaning / constraints |
 |---|---|---|---|
@@ -1575,7 +1581,19 @@ Usage example: `bitcadence runtime run`
 
 **If it fails / before changing state:** Do not start it beside the same gateway, scheduler or workers installed as services; stop and disable those first.
 
-Implementation: [src/mco/runtime/cli.py:55](../../src/mco/runtime/cli.py#L55). Global/group options: [mco](#cli-mco), [mco runtime](#cli-mco-runtime).
+The runtime selects the child interpreter from `--child-python`, then `BITCADENCE_CHILD_PYTHON`,
+then its usual interpreter. An override takes effect for the gateway, legacy scheduler, wakers
+and poll workers that invoke Python directly. Other poll commands keep their configured executables.
+The runtime keeps its own interpreter. An override must resolve to an existing `python.exe`.
+A `pythonw.exe` path selects the sibling `python.exe`. An invalid override exits with code 1 before starting any children.
+
+Use `bitcadence runtime run --scheduler-module "mco.cli schedule run --interval 30"` with a child
+Python environment that provides the older CLI scheduler. The runtime splits the value into
+a module name and arguments. Quote the whole value as one CLI argument. Empty values,
+unclosed quotes and values beginning with an option are rejected. The runtime adds
+`--gateway-url` for `mco.runtime.scheduler_child` when its supervised gateway uses a custom port.
+
+Implementation: [src/mco/runtime/cli.py:56](../../src/mco/runtime/cli.py#L56). Global/group options: [mco](#cli-mco), [mco runtime](#cli-mco-runtime).
 
 | Argument / option | Type and requirement | Default | Meaning / constraints |
 |---|---|---|---|
@@ -1583,6 +1601,8 @@ Implementation: [src/mco/runtime/cli.py:55](../../src/mco/runtime/cli.py#L55). G
 | <a id="cli-mco-runtime-run-param-scheduler"></a>`--scheduler`, `--no-scheduler` | BOOLEAN; flag; optional | enabled | Run the legacy scheduler child when the board scheduler plugin is absent. |
 | <a id="cli-mco-runtime-run-param-gateway-port"></a>`--gateway-port` | INTEGER; optional | `18789` | Loopback port for the supervised gateway. |
 | <a id="cli-mco-runtime-run-param-control-port"></a>`--control-port` | INTEGER; optional | `0` | Loopback port for the control API (0: this user's default). |
+| <a id="cli-mco-runtime-run-param-child-python"></a>`--child-python` | PATH; optional | `BITCADENCE_CHILD_PYTHON`, then the usual interpreter | Python executable for supervised children. |
+| <a id="cli-mco-runtime-run-param-scheduler-module"></a>`--scheduler-module` | TEXT; optional | `BITCADENCE_SCHEDULER_MODULE`, then `mco.runtime.scheduler_child` | Legacy scheduler module and optional arguments. |
 | <a id="cli-mco-runtime-run-param-help"></a>`--help` | BOOLEAN; flag; optional | not set | Show this message and exit. |
 
 <a id="cli-mco-runtime-status"></a>
@@ -1596,11 +1616,11 @@ Usage example: `bitcadence runtime status`
 
 **If it fails / before changing state:** Read-only. Exits 1 when the runtime crashed, vanished or stopped writing its heartbeat.
 
-Implementation: [src/mco/runtime/cli.py:97](../../src/mco/runtime/cli.py#L97). Global/group options: [mco](#cli-mco), [mco runtime](#cli-mco-runtime).
+Implementation: [src/mco/runtime/cli.py:157](../../src/mco/runtime/cli.py#L157). Global/group options: [mco](#cli-mco), [mco runtime](#cli-mco-runtime).
 
 | Argument / option | Type and requirement | Default | Meaning / constraints |
 |---|---|---|---|
-| <a id="cli-mco-runtime-status-param-as-json"></a>`--json` | BOOLEAN; flag; optional | not set | Print the heartbeat as JSON. |
+| <a id="cli-mco-runtime-status-param-as-json"></a>`--json` | BOOLEAN; flag; optional | not set | Print the heartbeat as JSON, including `child_python` and `scheduler_module`. |
 | <a id="cli-mco-runtime-status-param-help"></a>`--help` | BOOLEAN; flag; optional | not set | Show this message and exit. |
 
 <a id="cli-mco-runtime-stop"></a>
@@ -1614,7 +1634,7 @@ Usage example: `bitcadence runtime stop`
 
 **If it fails / before changing state:** Stops work in progress, including the gateway. If it is not running, nothing changes.
 
-Implementation: [src/mco/runtime/cli.py:73](../../src/mco/runtime/cli.py#L73). Global/group options: [mco](#cli-mco), [mco runtime](#cli-mco-runtime).
+Implementation: [src/mco/runtime/cli.py:133](../../src/mco/runtime/cli.py#L133). Global/group options: [mco](#cli-mco), [mco runtime](#cli-mco-runtime).
 
 | Argument / option | Type and requirement | Default | Meaning / constraints |
 |---|---|---|---|
@@ -1631,7 +1651,7 @@ Run `bitcadence runtime uninstall-bootstrap` from the account that installed the
 This removes the task and ends its active action if necessary. For graceful shutdown,
 run `bitcadence runtime stop` first. The exported XML and runtime data remain.
 
-See the [uninstall command implementation](../../src/mco/runtime/cli.py#L88).
+See the [uninstall command implementation](../../src/mco/runtime/cli.py#L107).
 
 | Argument / option | Type and requirement | Default | Meaning |
 |---|---|---|---|

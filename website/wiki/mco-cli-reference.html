@@ -2769,9 +2769,10 @@ brand names, and what a migration would do with each. Changes nothing.</p>
 <p>Register the current user's Windows sign-in task and export its XML as UTF-16.</p>
 <p>Run <code>bitcadence runtime install-bootstrap</code> from the account that will run the runtime.</p>
 <p>The task starts at the user's next sign-in. The default XML export is <code>~/.mco/runtime/bootstrap.xml</code>.
+The task saves any child interpreter and scheduler module overrides, service switches and gateway port for the runtime it starts.
 Follow the <a href="https://github.com/mastalink/bitcadence-ai/blob/main/docs/adr/0004-runtime-bootstrap-supervision.md#migration-rules">runtime migration rules</a>
 before enabling bootstrap on a machine with existing worker or service registrations.</p>
-<p>See the <a href="https://github.com/mastalink/bitcadence-ai/blob/main/src/mco/runtime/cli.py#L74">install command implementation</a>.</p>
+<p>See the <a href="https://github.com/mastalink/bitcadence-ai/blob/main/src/mco/runtime/cli.py#L94">install command implementation</a>.</p>
 <table>
 <thead>
 <tr>
@@ -2789,6 +2790,36 @@ before enabling bootstrap on a machine with existing worker or service registrat
 <td>Output path for the UTF-16 Scheduled Task XML.</td>
 </tr>
 <tr>
+<td><a id="cli-mco-runtime-install-bootstrap-param-child-python"></a><code>--child-python</code></td>
+<td>PATH; optional</td>
+<td><code>BITCADENCE_CHILD_PYTHON</code>, if set</td>
+<td>Save the resolved child interpreter in the task's arguments.</td>
+</tr>
+<tr>
+<td><a id="cli-mco-runtime-install-bootstrap-param-scheduler-module"></a><code>--scheduler-module</code></td>
+<td>TEXT; optional</td>
+<td><code>BITCADENCE_SCHEDULER_MODULE</code>, if set</td>
+<td>Save the scheduler module and arguments as one task argument.</td>
+</tr>
+<tr>
+<td><a id="cli-mco-runtime-install-bootstrap-param-no-gateway"></a><code>--no-gateway</code></td>
+<td>BOOLEAN; flag; optional</td>
+<td>off</td>
+<td>Start the runtime without the gateway child.</td>
+</tr>
+<tr>
+<td><a id="cli-mco-runtime-install-bootstrap-param-no-scheduler"></a><code>--no-scheduler</code></td>
+<td>BOOLEAN; flag; optional</td>
+<td>off</td>
+<td>Start the runtime without the legacy scheduler child.</td>
+</tr>
+<tr>
+<td><a id="cli-mco-runtime-install-bootstrap-param-gateway-port"></a><code>--gateway-port</code></td>
+<td>INTEGER; optional</td>
+<td>runtime default (<code>18789</code>)</td>
+<td>Loopback port for the supervised gateway.</td>
+</tr>
+<tr>
 <td><a id="cli-mco-runtime-install-bootstrap-param-help"></a><code>--help</code></td>
 <td>BOOLEAN; flag; optional</td>
 <td>unset</td>
@@ -2802,7 +2833,7 @@ before enabling bootstrap on a machine with existing worker or service registrat
 <p>Usage example: <code>bitcadence runtime maintenance on</code></p>
 <p><strong>Expected result:</strong> Stops the runtime's children and holds spawns and schedules until <code>off</code>. The runtime stays up. If it is not running, the choice applies at the next start.</p>
 <p><strong>If it fails / before changing state:</strong> <code>on</code> stops work in progress, including the gateway. Check the job board first. The mode survives a restart.</p>
-<p>Implementation: <a href="https://github.com/mastalink/bitcadence-ai/blob/main/src/mco/runtime/cli.py#L115">src/mco/runtime/cli.py:115</a>. Global/group options: <a href="#cli-mco">mco</a>, <a href="#cli-mco-runtime">mco runtime</a>.</p>
+<p>Implementation: <a href="https://github.com/mastalink/bitcadence-ai/blob/main/src/mco/runtime/cli.py#L177">src/mco/runtime/cli.py:177</a>. Global/group options: <a href="#cli-mco">mco</a>, <a href="#cli-mco-runtime">mco runtime</a>.</p>
 <table>
 <thead>
 <tr>
@@ -2833,7 +2864,7 @@ before enabling bootstrap on a machine with existing worker or service registrat
 <p>Usage example: <code>bitcadence runtime rollback</code></p>
 <p><strong>Expected result:</strong> Writes the previous last-known-good generation to ~/.mco/fleet.toml and keeps the replaced file as fleet.toml.rolled-back.</p>
 <p><strong>If it fails / before changing state:</strong> Workers whose settings differ are restarted. With no earlier generation it changes nothing and exits 1. While STOP is set the file is restored and applied after STOP is cleared.</p>
-<p>Implementation: <a href="https://github.com/mastalink/bitcadence-ai/blob/main/src/mco/runtime/cli.py#L140">src/mco/runtime/cli.py:140</a>. Global/group options: <a href="#cli-mco">mco</a>, <a href="#cli-mco-runtime">mco runtime</a>.</p>
+<p>Implementation: <a href="https://github.com/mastalink/bitcadence-ai/blob/main/src/mco/runtime/cli.py#L202">src/mco/runtime/cli.py:202</a>. Global/group options: <a href="#cli-mco">mco</a>, <a href="#cli-mco-runtime">mco runtime</a>.</p>
 <table>
 <thead>
 <tr>
@@ -2858,7 +2889,17 @@ before enabling bootstrap on a machine with existing worker or service registrat
 <p>Usage example: <code>bitcadence runtime run</code></p>
 <p><strong>Expected result:</strong> Runs the runtime in the foreground: gateway, scheduler and fleet workers as supervised children, a heartbeat file, and a loopback control API. Exits 0 after a deliberate stop, 1 after a crash, 3 if a supervisor already runs for this user.</p>
 <p><strong>If it fails / before changing state:</strong> Do not start it beside the same gateway, scheduler or workers installed as services; stop and disable those first.</p>
-<p>Implementation: <a href="https://github.com/mastalink/bitcadence-ai/blob/main/src/mco/runtime/cli.py#L55">src/mco/runtime/cli.py:55</a>. Global/group options: <a href="#cli-mco">mco</a>, <a href="#cli-mco-runtime">mco runtime</a>.</p>
+<p>The runtime selects the child interpreter from <code>--child-python</code>, then <code>BITCADENCE_CHILD_PYTHON</code>,
+then its usual interpreter. An override takes effect for the gateway, legacy scheduler, wakers
+and poll workers that invoke Python directly. Other poll commands keep their configured executables.
+The runtime keeps its own interpreter. An override must resolve to an existing <code>python.exe</code>.
+A <code>pythonw.exe</code> path selects the sibling <code>python.exe</code>. An invalid override exits with code 1 before starting any children.</p>
+<p>Use <code>bitcadence runtime run --scheduler-module &quot;mco.cli schedule run --interval 30&quot;</code> with a child
+Python environment that provides the older CLI scheduler. The runtime splits the value into
+a module name and arguments. Quote the whole value as one CLI argument. Empty values,
+unclosed quotes and values beginning with an option are rejected. The runtime adds
+<code>--gateway-url</code> for <code>mco.runtime.scheduler_child</code> when its supervised gateway uses a custom port.</p>
+<p>Implementation: <a href="https://github.com/mastalink/bitcadence-ai/blob/main/src/mco/runtime/cli.py#L56">src/mco/runtime/cli.py:56</a>. Global/group options: <a href="#cli-mco">mco</a>, <a href="#cli-mco-runtime">mco runtime</a>.</p>
 <table>
 <thead>
 <tr>
@@ -2894,6 +2935,18 @@ before enabling bootstrap on a machine with existing worker or service registrat
 <td>Loopback port for the control API (0: this user's default).</td>
 </tr>
 <tr>
+<td><a id="cli-mco-runtime-run-param-child-python"></a><code>--child-python</code></td>
+<td>PATH; optional</td>
+<td><code>BITCADENCE_CHILD_PYTHON</code>, then the usual interpreter</td>
+<td>Python executable for supervised children.</td>
+</tr>
+<tr>
+<td><a id="cli-mco-runtime-run-param-scheduler-module"></a><code>--scheduler-module</code></td>
+<td>TEXT; optional</td>
+<td><code>BITCADENCE_SCHEDULER_MODULE</code>, then <code>mco.runtime.scheduler_child</code></td>
+<td>Legacy scheduler module and optional arguments.</td>
+</tr>
+<tr>
 <td><a id="cli-mco-runtime-run-param-help"></a><code>--help</code></td>
 <td>BOOLEAN; flag; optional</td>
 <td>not set</td>
@@ -2907,7 +2960,7 @@ before enabling bootstrap on a machine with existing worker or service registrat
 <p>Usage example: <code>bitcadence runtime status</code></p>
 <p><strong>Expected result:</strong> Shows the observed state, children and any configuration error.</p>
 <p><strong>If it fails / before changing state:</strong> Read-only. Exits 1 when the runtime crashed, vanished or stopped writing its heartbeat.</p>
-<p>Implementation: <a href="https://github.com/mastalink/bitcadence-ai/blob/main/src/mco/runtime/cli.py#L97">src/mco/runtime/cli.py:97</a>. Global/group options: <a href="#cli-mco">mco</a>, <a href="#cli-mco-runtime">mco runtime</a>.</p>
+<p>Implementation: <a href="https://github.com/mastalink/bitcadence-ai/blob/main/src/mco/runtime/cli.py#L157">src/mco/runtime/cli.py:157</a>. Global/group options: <a href="#cli-mco">mco</a>, <a href="#cli-mco-runtime">mco runtime</a>.</p>
 <table>
 <thead>
 <tr>
@@ -2922,7 +2975,7 @@ before enabling bootstrap on a machine with existing worker or service registrat
 <td><a id="cli-mco-runtime-status-param-as-json"></a><code>--json</code></td>
 <td>BOOLEAN; flag; optional</td>
 <td>not set</td>
-<td>Print the heartbeat as JSON.</td>
+<td>Print the heartbeat as JSON, including <code>child_python</code> and <code>scheduler_module</code>.</td>
 </tr>
 <tr>
 <td><a id="cli-mco-runtime-status-param-help"></a><code>--help</code></td>
@@ -2938,7 +2991,7 @@ before enabling bootstrap on a machine with existing worker or service registrat
 <p>Usage example: <code>bitcadence runtime stop</code></p>
 <p><strong>Expected result:</strong> Asks the runtime to stop its children and exit 0, then waits for it.</p>
 <p><strong>If it fails / before changing state:</strong> Stops work in progress, including the gateway. If it is not running, nothing changes.</p>
-<p>Implementation: <a href="https://github.com/mastalink/bitcadence-ai/blob/main/src/mco/runtime/cli.py#L73">src/mco/runtime/cli.py:73</a>. Global/group options: <a href="#cli-mco">mco</a>, <a href="#cli-mco-runtime">mco runtime</a>.</p>
+<p>Implementation: <a href="https://github.com/mastalink/bitcadence-ai/blob/main/src/mco/runtime/cli.py#L133">src/mco/runtime/cli.py:133</a>. Global/group options: <a href="#cli-mco">mco</a>, <a href="#cli-mco-runtime">mco runtime</a>.</p>
 <table>
 <thead>
 <tr>
@@ -2969,7 +3022,7 @@ before enabling bootstrap on a machine with existing worker or service registrat
 <p>Run <code>bitcadence runtime uninstall-bootstrap</code> from the account that installed the task.</p>
 <p>This removes the task and ends its active action if necessary. For graceful shutdown,
 run <code>bitcadence runtime stop</code> first. The exported XML and runtime data remain.</p>
-<p>See the <a href="https://github.com/mastalink/bitcadence-ai/blob/main/src/mco/runtime/cli.py#L88">uninstall command implementation</a>.</p>
+<p>See the <a href="https://github.com/mastalink/bitcadence-ai/blob/main/src/mco/runtime/cli.py#L107">uninstall command implementation</a>.</p>
 <table>
 <thead>
 <tr>

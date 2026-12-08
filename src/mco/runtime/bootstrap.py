@@ -15,6 +15,7 @@ import xml.etree.ElementTree as ET
 from mco.agentd.tokens import current_user_sid
 
 from .paths import BOOTSTRAP_STATUS_FILE, HEARTBEAT_FILE, RuntimePaths, atomic_write, interpreter_flags, read_json_object
+from .supervision import CHILD_PYTHON_ENV, resolve_child_python, resolve_scheduler_module, split_scheduler_module
 
 
 NAMESPACE = "http://schemas.microsoft.com/windows/2004/02/mit/task"
@@ -88,9 +89,26 @@ def unregister_task(name: str, sid: str) -> None:
 
 def install_bootstrap(
     paths: RuntimePaths, export: Path | None = None, *, python: Path | None = None, source: Path | None = None,
+    child_python: Path | None = None, scheduler_module: str | None = None,
+    no_gateway: bool = False, no_scheduler: bool = False,
+    gateway_port: int | None = None,
 ) -> Path:
     if os.name != "nt":
         raise RuntimeError("Runtime bootstrap registration is available only on Windows.")
+    selected_python = resolve_child_python(child_python)
+    runtime_args: list[str] = []
+    if selected_python is not None:
+        runtime_args.extend(["--child-python", selected_python])
+    selected_scheduler = resolve_scheduler_module(scheduler_module)
+    if selected_scheduler is not None:
+        split_scheduler_module(selected_scheduler)
+        runtime_args.extend(["--scheduler-module", selected_scheduler])
+    if no_gateway:
+        runtime_args.append("--no-gateway")
+    if no_scheduler:
+        runtime_args.append("--no-scheduler")
+    if gateway_port is not None:
+        runtime_args.extend(["--gateway-port", str(gateway_port)])
     sid = current_user_sid()
     name = task_name(sid)
     if python is None:
@@ -104,13 +122,13 @@ def install_bootstrap(
     code = (
         f"import sys; sys.path.insert(0, {str(source)!r}); "
         "from mco.runtime.bootstrap import run_scheduled; "
-        f"raise SystemExit(run_scheduled({str(python)!r}, {str(source)!r}))"
+        f"raise SystemExit(run_scheduled({str(python)!r}, {str(source)!r}, *sys.argv[1:]))"
     )
     paths.home.mkdir(parents=True, exist_ok=True)
     export = export if export is not None else paths.runtime / "bootstrap.xml"
     export.parent.mkdir(parents=True, exist_ok=True)
     definition = register_task(name, sid, task_xml(
-        name, sid, pythonw, [*interpreter_flags(pythonw), "-c", code], paths.home,
+        name, sid, pythonw, [*interpreter_flags(pythonw), "-c", code, *runtime_args], paths.home,
     ))
     try:
         # The scheduler's XML declares UTF-16. Preserve it in the exported file.
@@ -195,7 +213,15 @@ def launch_runtime(argv: list[str], cwd: Path, runtime_dir: Path, *, source: Pat
             time.sleep(RESTART_INTERVAL)
 
 
-def run_scheduled(python: str, source: str) -> int:
+def run_scheduled(python: str, source: str, *runtime_args: str) -> int:
     paths = RuntimePaths()
-    return launch_runtime([python, *interpreter_flags(python), "-m", "mco.cli", "runtime", "run"],
-                          paths.home, paths.runtime, source=Path(source))
+    argv = [python, *interpreter_flags(python)]
+    command = ["runtime", "run", *runtime_args]
+    if "--child-python" in runtime_args or os.environ.get(CHILD_PYTHON_ENV):
+        # Pin the runtime's package without injecting it into the Python environment of its children.
+        code = (
+            f"import runpy, sys; sys.path.insert(0, {source!r}); "
+            "runpy.run_module('mco.cli', run_name='__main__', alter_sys=True)"
+        )
+        return launch_runtime([*argv, "-c", code, *command], paths.home, paths.runtime)
+    return launch_runtime([*argv, "-m", "mco.cli", *command], paths.home, paths.runtime, source=Path(source))
