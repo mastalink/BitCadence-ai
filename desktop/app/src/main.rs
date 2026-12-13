@@ -1,6 +1,27 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![deny(unsafe_code)]
 
+#[cfg(windows)]
+mod agents;
+#[cfg(not(windows))]
+mod agents {
+    macro_rules! unsupported {
+        ($($name:ident),*) => { $(
+            #[tauri::command]
+            pub fn $name() -> Result<(), &'static str> { Err("Local agent sessions require Windows.") }
+        )* };
+    }
+    unsupported!(
+        agent_profiles,
+        agent_folder,
+        agent_start,
+        agent_sessions,
+        agent_read,
+        agent_write,
+        agent_resize,
+        agent_stop
+    );
+}
 mod budgets;
 mod cockpit;
 mod confirm;
@@ -192,6 +213,11 @@ fn main() {
     let args: Vec<String> = std::env::args_os()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
+    #[cfg(windows)]
+    if args.len() == 2 && args[1] == "--workspace-host" {
+        let _ = agents::serve();
+        return;
+    }
     let budget_test = args
         .get(1..)
         .is_some_and(|args| args == ["--self-test", "--budgets"]);
@@ -298,6 +324,14 @@ fn main() {
             shell::set_link_handler,
             shell::set_native_notifications,
             shell::set_close_to_tray,
+            agents::agent_profiles,
+            agents::agent_folder,
+            agents::agent_start,
+            agents::agent_sessions,
+            agents::agent_read,
+            agents::agent_write,
+            agents::agent_resize,
+            agents::agent_stop,
             cockpit::cockpit_status,
             cockpit::cockpit_panes,
             cockpit::cockpit_pane_read,

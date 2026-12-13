@@ -61,7 +61,7 @@ export function FirstRun({ onFinish }: { onFinish: () => void }) {
         </>
       ) : (
         <>
-          <p>BitCadence Desktop shows your jobs, approvals, and the status of the background runtime.</p>
+          <p>Open a trusted project in Workspaces, choose an installed agent and confirm its launch. Return to running sessions from Agents. Closing the window leaves agents running until you stop them or sign out.</p>
           <div className="row">
             <button type="button" className="button" onClick={finish}>Skip setup</button>
             <button type="button" className="button primary" onClick={() => {

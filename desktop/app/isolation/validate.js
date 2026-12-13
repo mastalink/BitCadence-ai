@@ -17,6 +17,7 @@ window.__TAURI_ISOLATION_HOOK__ = (message) => {
     "plugin_list",
     "next_navigation",
     "integration_status",
+    "agent_profiles", "agent_folder", "agent_sessions",
     "cockpit_status",
     "cockpit_panes",
   ];
@@ -44,7 +45,14 @@ window.__TAURI_ISOLATION_HOOK__ = (message) => {
   const sized = (value, max) => typeof value === "string" && value.length >= 1 && value.length <= max;
   const session = () => whole(payload.session, 4294967295);
   const size = () => whole(payload.columns, 500) && whole(payload.rows, 300);
+  const agent = () => typeof payload.id === "string" && jobId.test(payload.id);
   const cockpit = {
+    "agent_start": () => exactly("id", "profile", "folder") && agent() &&
+      ["Codex", "Claude", "PowerShell"].includes(payload.profile) && sized(payload.folder, 512) && !hidden.test(payload.folder),
+    "agent_read": () => exactly("id", "cursor") && agent() && Number.isSafeInteger(payload.cursor) && payload.cursor >= 0,
+    "agent_write": () => exactly("id", "data") && agent() && sized(payload.data, 8192),
+    "agent_resize": () => exactly("id", "columns", "rows") && agent() && size(),
+    "agent_stop": () => only("id") && agent(),
     "cockpit_pane_read": () => only("paneId") && typeof payload.paneId === "string" && paneId.test(payload.paneId),
     "cockpit_run_job": () =>
       exactly("label", "command") &&

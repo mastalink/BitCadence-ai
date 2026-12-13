@@ -178,3 +178,27 @@ test("plugin requests take only canonical names, fingerprints and plain paramete
     expect(() => validate({ cmd, payload: {} })).toThrow(denied);
   }
 });
+
+test("agent isolation admits named profiles and bounded interaction only", () => {
+  const validate = loadIsolation();
+  const id = "12345678-abcd-1234-abcd-123456789012";
+  const start = { id, profile: "Codex", folder: "C:\\Projects\\Work" };
+  for (const message of [
+    { cmd: "agent_start", payload: start },
+    { cmd: "agent_read", payload: { id, cursor: 0 } },
+    { cmd: "agent_resize", payload: { id, columns: 80, rows: 32 } },
+    { cmd: "agent_write", payload: { id, data: "\x03" } },
+    { cmd: "agent_stop", payload: { id } },
+  ]) {
+    expect(validate(message)).toBe(message);
+    expect(() => validate({ ...message, payload: { ...message.payload, command: "unexpected" } })).toThrow();
+  }
+  for (const message of [
+    { cmd: "agent_start", payload: { ...start, profile: "cmd.exe" } },
+    { cmd: "agent_start", payload: { ...start, folder: "x\nother" } },
+    { cmd: "agent_read", payload: { id, cursor: -1 } },
+    { cmd: "agent_resize", payload: { id, columns: 501, rows: 32 } },
+    { cmd: "agent_write", payload: { id, data: "x".repeat(8193) } },
+    { cmd: "agent_stop", payload: { id: "*" } },
+  ]) expect(() => validate(message)).toThrow("Desktop IPC request denied");
+});

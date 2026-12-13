@@ -11,7 +11,7 @@ tauri-build = { version = "=2.7.6", features = ["isolation"] }
 bcd-cockpit = { path = "../crates/bcd-cockpit" }
 bcd-gateway = { path = "../crates/bcd-gateway" }
 bcd-runtime-client = { path = "../crates/bcd-runtime-client" }
-tokio = { version = "=1.54.1", features = ["macros", "process", "sync", "time"] }
+tokio = { version = "=1.54.1", features = ["net", "io-util", "macros", "process", "sync", "time"] }
 serde_json = "=1.0.157"
 serde = { version = "=1.0.229", features = ["derive"] }
 toml = "=1.2.3"
@@ -20,9 +20,11 @@ tauri = { version = "=2.12.7", default-features = false, features = ["wry", "com
 tauri-plugin-single-instance = "=2.5.5"
 
 [target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = ["Win32_UI_Shell", "Win32_System_Com"] }
+uuid = { version = "1", features = ["v4"] }
 tauri-winrt-notification = "=0.8.1"
 windows-registry = "=0.6.1"
-windows-sys = { version = "=0.61.2", features = ["Win32_UI_WindowsAndMessaging", "Win32_System_Diagnostics_ToolHelp", "Win32_System_ProcessStatus", "Win32_System_Threading"] }
+windows-sys = { version = "=0.61.2", features = ["Win32_Security", "Win32_System_Pipes", "Win32_UI_WindowsAndMessaging", "Win32_System_Diagnostics_ToolHelp", "Win32_System_ProcessStatus", "Win32_System_Threading"] }
 
 [dev-dependencies]
 tokio = { version = "=1.54.1", features = ["macros", "rt", "sync", "time"] }

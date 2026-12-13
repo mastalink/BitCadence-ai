@@ -1,0 +1,21 @@
+.desktop-shell .topbar { flex-wrap:wrap; }
+.desktop-shell .needs-action { display:inline-flex; align-items:center; gap:.6rem; font-size:.85rem; font-weight:600; color:var(--text); text-decoration:none; padding:.5rem; }
+.needs-action strong { background:var(--accent-soft); color:var(--accent); padding:.1rem .45rem; border-radius:.4rem; }
+.desktop-shell .nav a { border-radius:.55rem; font-size:.88rem; }
+.desktop-shell .nav a[aria-current=page] { text-decoration:none; box-shadow:inset 3px 0 var(--accent); }
+@media(min-width:720px) {
+  .desktop-shell { grid-template-columns:11.8rem minmax(0,1fr); }
+  .desktop-shell .nav { background:var(--card); position:sticky; top:65px; height:calc(100vh - 65px); overflow-y:auto; }
+  .desktop-shell .nav a { min-height:40px; }
+  .nav-group > span { display:block; padding:1.15rem 1rem .5rem; color:var(--text-mute); font:600 .66rem var(--sans); text-transform:uppercase; letter-spacing:.13em; }
+  .nav-group a { gap:.65rem; }
+  .nav-group a svg { flex:none; }
+}
+@media(max-width:719px) {
+  .nav-group { display:contents; }
+  .nav-group > span, .nav-group svg { display:none; }
+  .desktop-shell .nav { flex-flow:row nowrap; overflow-x:auto; padding:.45rem; }
+  .desktop-shell .nav a { flex:none; min-width:4rem; padding-inline:.7rem; }
+  .desktop-shell .topbar .button { font-size:.8rem; padding-inline:.65rem; }
+  .desktop-shell .brand { font-size:1rem; }
+}

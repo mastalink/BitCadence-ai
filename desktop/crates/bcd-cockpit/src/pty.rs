@@ -58,7 +58,8 @@ impl Drop for Console {
     }
 }
 
-pub(crate) struct Pty {
+pub struct Pty {
+    job: Mutex<Option<OwnedHandle>>,
     process: OwnedHandle,
     console: Mutex<Option<Console>>,
     input: Mutex<Option<File>>,
@@ -107,7 +108,19 @@ fn quote(line: &mut Vec<u16>, argument: &OsStr) {
     line.push(u16::from(b'"'));
 }
 
-fn start(exe: &Path, args: &[&str], console: HPCON) -> Result<OwnedHandle, CockpitError> {
+fn start(
+    exe: &Path,
+    args: &[&str],
+    console: HPCON,
+    folder: Option<&Path>,
+    job: Option<&OwnedHandle>,
+) -> Result<OwnedHandle, CockpitError> {
+    let cwd = folder.map(|path| {
+        path.as_os_str()
+            .encode_wide()
+            .chain([0])
+            .collect::<Vec<_>>()
+    });
     let application: Vec<u16> = exe.as_os_str().encode_wide().chain([0]).collect();
     let mut line = Vec::new();
     quote(&mut line, exe.as_os_str());
@@ -158,9 +171,14 @@ fn start(exe: &Path, args: &[&str], console: HPCON) -> Result<OwnedHandle, Cockp
                 ptr::null(),
                 ptr::null(),
                 0,
-                EXTENDED_STARTUPINFO_PRESENT,
+                EXTENDED_STARTUPINFO_PRESENT
+                    | if job.is_some() {
+                        windows_sys::Win32::System::Threading::CREATE_SUSPENDED
+                    } else {
+                        0
+                    },
                 ptr::null(),
-                ptr::null(),
+                cwd.as_ref().map_or(ptr::null(), |v| v.as_ptr()),
                 &startup.StartupInfo,
                 &mut process,
             ) != 0;
@@ -172,7 +190,19 @@ fn start(exe: &Path, args: &[&str], console: HPCON) -> Result<OwnedHandle, Cockp
     }
     // SAFETY: CreateProcessW succeeded, so we own both handles; the thread handle is closed at once.
     unsafe {
-        drop(OwnedHandle::from_raw_handle(process.hThread));
+        let _thread = OwnedHandle::from_raw_handle(process.hThread);
+        if let Some(job) = job {
+            use windows_sys::Win32::System::{
+                JobObjects::AssignProcessToJobObject, Threading::ResumeThread,
+            };
+            if AssignProcessToJobObject(job.as_raw_handle(), process.hProcess) == 0
+                || ResumeThread(process.hThread) == u32::MAX
+            {
+                TerminateProcess(process.hProcess, 1);
+                drop(OwnedHandle::from_raw_handle(process.hProcess));
+                return Err(CockpitError::Failed);
+            }
+        }
         Ok(OwnedHandle::from_raw_handle(process.hProcess))
     }
 }
@@ -208,6 +238,46 @@ impl Pty {
         columns: u16,
         rows: u16,
     ) -> Result<Self, CockpitError> {
+        Self::launch(exe, args, columns, rows, None)
+    }
+
+    /// Only workspace sessions get a private kill-on-close job. Herdr owns its own server.
+    pub fn workspace(exe: &Path, folder: &Path) -> Result<Self, CockpitError> {
+        Self::launch(exe, &[], 100, 30, Some(folder))
+    }
+
+    fn launch(
+        exe: &Path,
+        args: &[&str],
+        columns: u16,
+        rows: u16,
+        folder: Option<&Path>,
+    ) -> Result<Self, CockpitError> {
+        use windows_sys::Win32::System::JobObjects::*;
+        let job = if folder.is_some() {
+            // SAFETY: unnamed, non-inheritable job, owned exactly once. The structure matches the specified class.
+            unsafe {
+                let raw = CreateJobObjectW(ptr::null(), ptr::null());
+                if raw.is_null() {
+                    return Err(CockpitError::Failed);
+                }
+                let handle = OwnedHandle::from_raw_handle(raw);
+                let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = mem::zeroed();
+                info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+                if SetInformationJobObject(
+                    raw,
+                    JobObjectExtendedLimitInformation,
+                    (&info as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+                    mem::size_of_val(&info) as u32,
+                ) == 0
+                {
+                    return Err(CockpitError::Failed);
+                }
+                Some(handle)
+            }
+        } else {
+            None
+        };
         let (console_input, input) = pipe()?;
         let (output, console_output) = pipe()?;
         let mut handle: HPCON = 0;
@@ -235,7 +305,7 @@ impl Pty {
             .name("cockpit-output".into())
             .spawn(move || pump(File::from(output), send, &flag))
             .map_err(|_| CockpitError::Failed)?;
-        let process = match start(exe, args, console.0) {
+        let process = match start(exe, args, console.0, folder, job.as_ref()) {
             Ok(process) => process,
             Err(error) => {
                 closed.store(true, Ordering::Release);
@@ -243,6 +313,7 @@ impl Pty {
             }
         };
         Ok(Self {
+            job: Mutex::new(job),
             process,
             console: Mutex::new(Some(console)),
             input: Mutex::new(Some(File::from(input))),
@@ -256,7 +327,7 @@ impl Pty {
         unsafe { WaitForSingleObject(self.process.as_raw_handle(), wait_ms) == WAIT_OBJECT_0 }
     }
 
-    pub(crate) fn read(&self) -> Result<Vec<u8>, CockpitError> {
+    pub fn read(&self) -> Result<Vec<u8>, CockpitError> {
         let output = self.output.try_lock().map_err(|_| CockpitError::Busy)?;
         if self.closed.load(Ordering::Acquire) {
             return Err(CockpitError::Closed);
@@ -276,7 +347,7 @@ impl Pty {
         Ok(data)
     }
 
-    pub(crate) fn write(&self, data: &[u8]) -> Result<(), CockpitError> {
+    pub fn write(&self, data: &[u8]) -> Result<(), CockpitError> {
         let mut input = self.input.try_lock().map_err(|_| CockpitError::Busy)?;
         input
             .as_mut()
@@ -285,7 +356,7 @@ impl Pty {
             .map_err(|_| CockpitError::Closed)
     }
 
-    pub(crate) fn resize(&self, columns: u16, rows: u16) -> Result<(), CockpitError> {
+    pub fn resize(&self, columns: u16, rows: u16) -> Result<(), CockpitError> {
         let console = self.console.lock().unwrap_or_else(PoisonError::into_inner);
         let console = console.as_ref().ok_or(CockpitError::Closed)?;
         // SAFETY: the lock keeps the pseudo console open for the call.
@@ -296,10 +367,14 @@ impl Pty {
     }
 
     /// End the client and its console within two seconds. Safe to call more than once.
-    pub(crate) fn close(&self) {
+    pub fn close(&self) {
         self.closed.store(true, Ordering::Release);
         let console = self
             .console
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        self.job
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .take();

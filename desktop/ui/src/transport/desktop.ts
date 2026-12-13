@@ -71,7 +71,11 @@ export const desktopTransport: Transport = {
   // The gateway routes events per identity, so a read-only identity may hear little: keep reading often.
   liveMs: 10_000,
   jobs: () => call<Job[]>("gateway_jobs"),
-  approvals: () => call<Approvals>("gateway_approvals"),
+  approvals: async () => {
+    const view = await call<Approvals>("gateway_approvals");
+    if (!Array.isArray(view?.jobs) || typeof view.truncated !== "boolean") throw new GatewayFailure("invalid");
+    return view;
+  },
   events: () => call<JobEvent[]>("gateway_events"),
   jobEvents: (id) => call<JobEvent[]>("gateway_job_events", { jobId: id }),
   workspace: {

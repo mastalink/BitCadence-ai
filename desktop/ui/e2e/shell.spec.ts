@@ -69,7 +69,7 @@ test("the command palette works from the keyboard and returns focus", async ({ p
 
   await page.keyboard.press("Control+k");
   await page.keyboard.press("ArrowDown");
-  await expect(page.getByRole("option", { selected: true })).toHaveText("Go to Jobs");
+  await expect(page.getByRole("option", { selected: true })).toHaveText("Go to Agents");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   await expect(page.getByRole("option", { selected: true })).toHaveText("Show notifications");

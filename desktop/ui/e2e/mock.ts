@@ -92,6 +92,28 @@ export async function open(page: Page, hash = "", mock: Mock = {}) {
       invoke: async (cmd: string, args: { enabled?: boolean; jobId?: string; plugin?: string; session?: number }) => {
         win.calls.push([cmd, args]);
         if (cmd === "report_first_paint") return mock.installed === true;
+        if (cmd === "agent_profiles") return [["Codex", true], ["Claude", true], ["PowerShell", true]];
+        if (cmd === "agent_folder") return "C:\\Projects\\Orchard";
+        if (cmd.startsWith("agent_")) {
+          type Agent = { id: string; folder: string; profile: string; ended: boolean };
+          const sessions: Agent[] = JSON.parse(sessionStorage.getItem("test.sessions") || "[]");
+          const request = args as unknown as Agent & { cursor: number };
+          if (cmd === "agent_sessions") return sessions;
+          if (cmd === "agent_start") {
+            const started = { ...request, ended: false };
+            sessionStorage.setItem("test.sessions", JSON.stringify([...sessions, started]));
+            return started;
+          }
+          if (cmd === "agent_read") {
+            await pause(120);
+            const bytes = request.cursor ? [] : Array.from(new TextEncoder().encode("Ready\r\n"));
+            return { bytes, cursor: request.cursor + bytes.length, ended: false, lost: false };
+          }
+          if (cmd === "agent_stop") {
+            sessionStorage.setItem("test.sessions", JSON.stringify(sessions.map(s => s.id === request.id ? { ...s, ended: true } : s)));
+          }
+          return null;
+        }
         if (mock.herdr && cmd.startsWith("cockpit_")) {
           if (cmd === "cockpit_status") return { available: true, session: "example" };
           if (cmd === "cockpit_panes") {

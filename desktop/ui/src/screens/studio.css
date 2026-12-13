@@ -1,0 +1,47 @@
+.studio-main { max-width: 100rem; padding: clamp(1rem, 2.6vw, 2.5rem); }
+.studio-main .status { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem 1rem; margin-block:1rem; padding:.7rem 1rem; font-size:.85rem; }
+.studio-main .status h2 { font-size:.9rem; }
+.studio-main .status p { margin:0; }
+.desk { display:grid; grid-template-columns:minmax(0,1fr); gap:1rem; margin-top:1rem; font-size:.9rem; }
+.desk :is(button,select,input) { min-width:0; max-width:100%; color:var(--text); background:var(--card); border:1px solid var(--border); padding:.52rem .8rem; border-radius:.55rem; font:500 .85rem var(--sans); min-height:40px; overflow-wrap:anywhere; }
+.desk :is(button,select) { cursor:pointer; }
+.desk button:disabled { cursor:default; color:var(--text-mute); }
+.desk button:not(:disabled):hover { border-color:var(--accent); box-shadow:0 2px 8px #0001; }
+.desk button.start { color:var(--accent-text); background:var(--accent); }
+.desk :is(.desk-project,.desk-tools) { display:flex; align-items:center; gap:.55rem; flex-wrap:wrap; overflow-wrap:anywhere; }
+.desk-project,.desk-list { background:var(--card); padding:1.2rem; border:1px solid var(--border); border-radius:var(--radius); }
+.desk .desk-project { gap:1rem; }
+.desk-project svg { color:var(--accent); }
+.desk-project div { flex:1 1 13rem; min-width:0; }
+.desk-project p,.desk .note { color:var(--text-mute); font-size:.84rem; margin-top:.25rem; }
+.desk-tools > span { font-size:.8rem; color:var(--text-mute); }
+.desk-tools > :is(h2,strong) { margin-right:auto; }
+.profile-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:.8rem; margin-top:.7rem; }
+.profile-grid button { display:grid; justify-items:start; text-align:left; gap:.48rem; padding:1.1rem; border-radius:var(--radius); }
+.profile-grid strong { font-size:1rem; }
+.profile-grid button:enabled span { color:var(--accent); }
+.profile-icon { font:1.25rem var(--mono); display:grid; place-items:center; width:2.6rem; height:2.6rem; border-radius:.75rem; background:var(--accent-soft); margin-bottom:.45rem; }
+.tabstrip button[aria-pressed=true] { color:var(--accent); background:var(--accent-soft); border-color:var(--accent); }
+.desk-panes { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr)); gap:.75rem; }
+.desk-pane { min-width:0; }
+.desk-pane .terminal-host { height:clamp(21rem,55vh,70rem); }
+.desk-pane button { padding:.35rem .5rem; font-size:.8rem; }
+.session-row { padding-top:.75rem; margin-top:.75rem; border-top:1px solid var(--border); }
+.session-row code { flex:1 1 12rem; }
+
+
+/* Leave room for a useful terminal on a laptop, including at the default window size. */
+.main .desk section { margin-top:0; }
+@media (min-width:720px) {
+  .studio-main:has(.desk-panes) { padding:1rem 1.25rem; }
+  .studio-main:has(.desk-panes) :is(.eyebrow,.lede) { display:none; }
+  .studio-main:has(.desk-panes) h1 { font-size:1.55rem; display:inline-block; }
+  .studio-main:has(.desk-panes) .status:not([data-attention]) { margin:0; padding:.3rem .65rem; float:right; }
+  .studio-main:has(.desk-panes) .status:not([data-attention]) p { display:none; }
+  .desk:has(.desk-panes) { clear:both; gap:.65rem; }
+  .desk:has(.desk-panes) .desk-project { padding:.65rem 1rem; }
+  .desk-pane .terminal-host { height:max(19rem,calc(100vh - 23rem)); margin-top:.35rem; }
+}
+@media (min-width:960px) {
+  .desk-panes { grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr)); }
+}

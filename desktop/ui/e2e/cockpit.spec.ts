@@ -8,7 +8,7 @@ test("without herdr the cockpit is hidden and nothing else changes", async ({ pa
   await open(page, "#/cockpit");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Now");
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveText([
-    "Now", "Jobs", "Approvals", "Activity", "Governance", "Portfolio", "Helpers", "Schedules", "Plugins", "Machine", "Settings",
+    "Workspaces", "Agents", "Schedules", "Connections", "Settings", "Now", "Jobs", "Approvals", "Activity", "Governance", "Portfolio", "Helpers", "Plugins", "Machine",
   ]);
   await page.keyboard.press("Control+k");
   await page.keyboard.type("cockpit");

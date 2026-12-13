@@ -1,5 +1,6 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { commandsFor, jobCommands, type Action } from "./commands";
+import { DesktopNav } from "./components/DesktopNav";
 import { Brand } from "./components/Brand";
 import { CommandPalette } from "./components/CommandPalette";
 import { Connection as WebConnection } from "./components/Connection";
@@ -139,11 +140,12 @@ type AppProps = {
   transport: Transport;
   session?: WebSession;
   /** The desktop's terminal screen. The web build passes none. */
+  studio?: ComponentType<{ catalog: boolean }>;
   cockpit?: ComponentType;
 };
 
 /** `session` is the web build's sign-in. The desktop passes none: its credential stays native. */
-export function App({ transport, session, cockpit: CockpitScreen }: AppProps) {
+export function App({ transport, session, cockpit: CockpitScreen, studio: Studio }: AppProps) {
   const web = transport.kind === "web";
   const appName = web ? "BitCadence" : "BitCadence Desktop";
   const board = useMemo(() => createBoard(transport), [transport]);
@@ -163,16 +165,18 @@ export function App({ transport, session, cockpit: CockpitScreen }: AppProps) {
   }, [plugins]);
 
   const [prefs, changePrefs] = usePrefs();
-  const requested = useRoute();
+  const raw = useRoute();
+  const requested: Route = Studio && !globalThis.location?.hash ? { page: "workspaces", jobId: null } : raw;
+  const local = requested.page === "workspaces" || requested.page === "agents";
   const workspace = transport.workspace;
   const cockpit = useCockpit(Boolean(CockpitScreen));
   // The web build has no local runtime, so it has no Plugins screen. Without herdr there is no Cockpit.
   // A link to a screen that does not exist shows "now".
-  const missing =
+  const missing = ((local || requested.page === "connections") && !Studio) ||
     ((requested.page === "ask" || requested.page === "score-live") && !session) || (requested.page === "plugins" && !transport.plugins) || (requested.page === "cockpit" && cockpit === false);
   const route: Route = missing ? { page: "now", jobId: null } : requested;
   const pages = PAGES.filter(
-    (page) => page !== "score-live" && (page !== "ask" || session) && (page !== "plugins" || transport.plugins) && (page !== "cockpit" || cockpit === true),
+    (page) => (Studio || (page !== "workspaces" && page !== "agents" && page !== "connections")) && page !== "score-live" && (page !== "ask" || session) && (page !== "plugins" || transport.plugins) && (page !== "cockpit" || cockpit === true),
   );
   const [workspaceRevision, setWorkspaceRevision] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -246,7 +250,7 @@ export function App({ transport, session, cockpit: CockpitScreen }: AppProps) {
   const reports = workspace && { workspace, transport, tone: prefs.tone };
 
   return (
-    <div className="app">
+    <div className={Studio ? "app desktop-shell" : "app"}>
       <a
         className="skip"
         href="#content"
@@ -260,6 +264,11 @@ export function App({ transport, session, cockpit: CockpitScreen }: AppProps) {
       </a>
       <header className="topbar">
         <Brand />
+        {Studio && data.approvals.jobs.length > 0 && (
+          <a className="needs-action" href="#/approvals" title="Review pending decisions">
+            Needs you <strong>{data.approvals.jobs.length}{data.approvals.truncated ? "+" : ""}</strong>
+          </a>
+        )}
         <button type="button" className="button" aria-keyshortcuts="Control+K" onClick={() => setPaletteOpen(true)}>
           Commands <kbd>Ctrl K</kbd>
         </button>
@@ -280,18 +289,18 @@ export function App({ transport, session, cockpit: CockpitScreen }: AppProps) {
         </button>}
       </header>
       <nav className="nav" aria-label="Main">
-        {pages.map((page) => (
+        {Studio ? <DesktopNav pages={pages} current={route.page} /> : pages.map((page) => (
           <a key={page} href={toHash({ page, jobId: null })} aria-current={route.page === page ? "page" : undefined}>
             {PAGE_TITLES[page]}
           </a>
         ))}
       </nav>
-      <main className="main" id="content">
+      <main className={local && Studio ? "main studio-main" : "main"} id="content">
         <p className="eyebrow">{appName}</p>
         <h1 ref={heading} tabIndex={-1}>{PAGE_TITLES[route.page]}</h1>
         <p className="lede">{copy.pages[route.page]}</p>
         {/* A state that waits for a person follows the owner to every screen. */}
-        {!web && (route.page === "now" || (route.page !== "machine" && route.page !== "cockpit" && attention === "")) && (
+        {!web && (route.page === "workspaces" || route.page === "now" || (route.page !== "machine" && route.page !== "cockpit" && attention === "")) && (
           <section className="card status" role="status" data-attention={attention}>
             <h2>
               <span className="indicator" data-health={health} data-attention={attention} aria-hidden="true" />
@@ -301,7 +310,25 @@ export function App({ transport, session, cockpit: CockpitScreen }: AppProps) {
             {prefs.tone === "expert" && connection.error && <p><code>{connection.error}</code></p>}
           </section>
         )}
-        {route.page === "settings" ? (
+        {local && Studio ? (
+          <Suspense fallback={<p className="note">Finding local sessions…</p>}>
+            <Studio catalog={route.page === "agents"} />
+          </Suspense>
+        ) : route.page === "connections" && Studio ? (
+          <section className="card">
+            <h2>{copy.status[health].title}</h2>
+            <p>{copy.status[health].detail} <a className="back" href="#/machine">Inspect machine</a></p>
+            <hr />
+            <h2>Gateway</h2>
+            {data.failure ? <Problem failure={data.failure} transport={transport} tone={prefs.tone} what="The board could not be read" />
+              : <p>{data.loaded ? "Board connected · Read-only desktop access" : "Checking board access…"}</p>}
+            <p>{LINKS[prefs.tone][data.link]}</p>
+            <button className="button" onClick={() => void board.refresh()}>Test gateway</button>
+            <hr />
+            <h2>Local terminals</h2>
+            <p>{cockpit ? "Herdr detected." : "Herdr is optional."} Local sessions use Windows terminals. <a className="back" href="#/agents">Check agent availability</a></p>
+          </section>
+        ) : route.page === "settings" ? (
           <>
             <Settings
               prefs={prefs}

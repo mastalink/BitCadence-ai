@@ -2,6 +2,22 @@
 
 The Tauri 2 desktop is a Windows client built from a local React app. Native IPC exposes runtime status, Machine data and controls, typed reads of the job board, gateway activity, and the shell commands below.
 
+## Local workspaces on Windows
+
+Workspaces opens first. Choose a trusted folder and an installed Codex, Claude or PowerShell executable. Windows shows the resolved program and working directory before launch. The launcher checks for native executables and the common x64 npm Codex package. It does not install a CLI or verify its provider login. Sign in through the selected agent's own supported flow.
+
+Use **New agent** to add a tab. Rename or reorder tabs, choose a second session in **Split with**, and use Ctrl+Shift+M to leave terminal input. **Detach** closes a view. **Agents** lists sessions across projects. **Interrupt** sends Ctrl+C, whose meaning depends on the agent. **Stop** confirms termination of the selected session and its process tree. It cannot undo remote actions.
+
+Closing the desktop leaves local agents running. Reopen the same executable under the same Windows logon to reattach. The desktop remembers recent paths, tab names, layout and replay positions locally. Terminal bytes stay in memory in the background host. Each session keeps up to 512 KiB and the host retains up to 12 sessions, removing ended sessions first. Older output can be lost, and a replay may need a terminal redraw. An idle host with no running sessions exits after a minute without requests. Sign-out, restart or a host crash ends local sessions. Starting again creates a new process.
+
+The desktop starts a separate copy of its executable in workspace-host mode on the first confirmed launch. It only manages those interactive sessions. It never adopts existing workers or takes over runtime supervision. A local named pipe checks the executable path and Windows logon of both peers. A private Windows job object contains each process tree. Local manual sessions can run without an enrolled gateway. Connected stop or maintenance state blocks new launches. Runtime stop does not terminate existing interactive sessions. Stop these explicitly before replacing the executable.
+
+The **Connections** page shows runtime and gateway health. **Needs you** links to the existing approval queue. Desktop gateway enrollment remains read-only. Native decisions need a separately scoped identity. The Herdr cockpit remains an independent optional view.
+
+### Workspace checks
+
+Run `cargo test --locked -p bitcadence-desktop real_sessions` to exercise two real PowerShell sessions over the host pipe. On a machine with both CLI profiles, `cargo test --locked -p bitcadence-desktop installed_cli_paints -- --ignored --nocapture` checks startup bytes only. No model prompt is sent. The Edge workspace test in `ui/e2e/studio.spec.ts` uses deterministic IPC responses. It exercises the production UI, including restoration, independent input routing, detach and small-screen accessibility.
+
 ## Screens
 
 Now, Jobs, Approvals, Activity, Portfolio, Helpers and Schedules are one UI with two transports (`ui/src/core/transport.ts`):

@@ -9,6 +9,8 @@ mod cli;
 mod config;
 #[cfg(windows)]
 mod pty;
+#[cfg(windows)]
+pub use pty::Pty;
 mod terminal;
 
 pub use cli::{Pane, Panes};

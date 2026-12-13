@@ -6,8 +6,10 @@ import { FirstRun, shouldShowFirstRun } from "./components/FirstRun";
 import { applyStoredTheme } from "./prefs";
 import { desktopTransport } from "./transport/desktop";
 import "./style.css";
+import "./desktop.css";
 
 // Loaded only when the screen opens; the web build never includes it.
+const Studio = lazy(() => import("./screens/Studio"));
 const Cockpit = lazy(() => import("./screens/Cockpit"));
 
 applyStoredTheme();
@@ -51,7 +53,7 @@ function Desktop() {
   }, []);
   return (
     <>
-      <App transport={desktopTransport} cockpit={Cockpit} />
+      <App transport={desktopTransport} cockpit={Cockpit} studio={Studio} />
       {firstRun && <FirstRun onFinish={() => setFirstRun(false)} />}
     </>
   );

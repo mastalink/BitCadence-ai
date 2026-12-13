@@ -29,6 +29,9 @@ pub enum Page {
     Approvals,
     Activity,
     Machine,
+    Workspaces,
+    Agents,
+    Connections,
     Cockpit,
     Settings,
 }
@@ -41,6 +44,9 @@ impl Page {
             "approvals" => Some(Self::Approvals),
             "activity" => Some(Self::Activity),
             "machine" => Some(Self::Machine),
+            "workspaces" => Some(Self::Workspaces),
+            "agents" => Some(Self::Agents),
+            "connections" => Some(Self::Connections),
             "cockpit" => Some(Self::Cockpit),
             "settings" => Some(Self::Settings),
             _ => None,
@@ -231,7 +237,8 @@ pub fn install_tray(app: &AppHandle) -> tauri::Result<()> {
     let menu = Menu::with_items(
         app,
         &[
-            &item("now", "Open BitCadence")?,
+            &item("workspaces", "Open BitCadence")?,
+            &item("agents", "Agents")?,
             &item("approvals", "Approvals")?,
             &item("settings", "Settings")?,
             // Quits this window only. The runtime is independent of every client.
