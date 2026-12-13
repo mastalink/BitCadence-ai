@@ -87,3 +87,16 @@
   .profile-grid small { padding:0; }
   .desk[data-expanded=true] .terminal-host { height:54vh; }
 }
+
+.shortcut-guide { margin:auto; width:min(28rem,92vw); max-height:88vh; padding:1.3rem; color:var(--text); background:var(--card); border:1px solid var(--border); border-radius:var(--radius); }
+.shortcut-guide::backdrop { background:#10121688; }
+.shortcut-guide h2 { font-size:1.15rem; }
+.shortcut-guide p { margin-block:1rem; }
+.shortcut-guide dl { display:block; }
+.shortcut-guide dl div { display:flex; gap:1rem; padding:.65rem 0; align-items:center; border-top:1px solid var(--border); }
+.shortcut-guide dt { min-width:4rem; }
+.shortcut-guide dd { margin:0; }
+.shortcut-guide kbd { color:var(--accent); background:var(--accent-soft); padding:.16rem .38rem; border-radius:.3rem; font:600 .85rem var(--mono); }
+@media (max-width:719px), (pointer:coarse) {
+  .desk .tabstrip :is(select,button), .desk-pane .desk-tools button, .desk button { min-height:44px; min-width:44px; }
+}

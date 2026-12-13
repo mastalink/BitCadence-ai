@@ -32,16 +32,19 @@ function Pane({ session, name, detach, stop }: {
 }) {
   const { id } = session;
   const host = useRef<HTMLDivElement>(null);
+  const reconnect = useRef<HTMLButtonElement>(null);
   const exit = useRef<HTMLButtonElement>(null);
   const send = useRef<(data: string) => void>(() => {});
+  const restoreFocus = useRef(false);
   const [attempt, retry] = useState(0);
   const [state, setState] = useState("Connecting");
   const [trimmed, setTrimmed] = useState(false);
   useEffect(() => {
     const el = host.current!;
-    const view = createTerminal(el, () => exit.current?.focus());
+    const view = createTerminal(el, () => (reconnect.current ?? exit.current)?.focus());
     const term = view.terminal;
     let alive = true, cursor = 0, stopped = false;
+    let watchdog: ReturnType<typeof setTimeout> | undefined;
     let queue = Promise.resolve();
     // Replaying old cursor queries must not inject terminal responses into the current prompt.
     const cursorKey = "bitcadence.replay." + id;
@@ -73,10 +76,15 @@ function Pane({ session, name, detach, stop }: {
     });
     send.current = text => term.input(text);
     setState(replaying ? "Restoring" : "Connecting");
+    if (restoreFocus.current) { restoreFocus.current = false; term.focus(); }
     resize();
     void (async () => {
       while (alive && !stopped) {
+        // Native reads normally return within 900 ms. A late reply belongs
+        // only to this attempt and must never resume input after a timeout.
+        watchdog = setTimeout(fail, 10000);
         const frame = await invoke<Frame>("agent_read", { id, cursor });
+        clearTimeout(watchdog);
         if (!alive || stopped) return;
         if (frame.lost) { term.reset(); setTrimmed(true); }
         if (frame.bytes.length) await new Promise<void>(done => term.write(new Uint8Array(frame.bytes), done));
@@ -94,6 +102,7 @@ function Pane({ session, name, detach, stop }: {
     })().catch(fail);
     return () => {
       alive = false;
+      clearTimeout(watchdog);
       observer.disconnect();
       resized.dispose();
       input.dispose();
@@ -104,7 +113,7 @@ function Pane({ session, name, detach, stop }: {
     <div className="desk-tools">
       <strong>{name}</strong>
       <span className="pane-state" data-state={state} role="status">{state}</span>
-      {state === "Disconnected" && <button onClick={() => retry(n => n + 1)}>Reconnect</button>}
+      {state === "Disconnected" && <button ref={reconnect} onClick={() => { restoreFocus.current = true; retry(n => n + 1); }}>Reconnect</button>}
       {!session.ended && <>
         <button disabled={state !== "Connected"} title="Send Ctrl+C" onClick={() => send.current("\x03")}>Interrupt</button>
         <button onClick={stop}>Stop</button>
@@ -231,9 +240,79 @@ export default function Studio({ catalog }: { catalog: boolean }) {
     [ordered[i], ordered[j]] = [ordered[j], ordered[i]];
     update({ tabs: ordered });
   };
+  const help = useRef<HTMLDialogElement>(null);
+  const focusLauncher = () => {
+    const button = desk.current?.querySelector<HTMLButtonElement>(".profile-grid button:enabled") ??
+      desk.current?.querySelector<HTMLButtonElement>(".launcher button");
+    button?.focus();
+  };
+  const pendingLauncher = useRef(false);
+  useEffect(() => {
+    if (launch && !expanded && pendingLauncher.current && (loaded || unavailable)) {
+      pendingLauncher.current = false;
+      focusLauncher();
+    }
+  }, [launch, expanded, loaded, unavailable]);
+  useEffect(() => {
+    // Capture before xterm and WebView accelerators. Never override text
+    // selection in form controls, AltGr, IME composition or another dialog.
+    function navigate(e: KeyboardEvent) {
+      const root = desk.current;
+      if (!root || !e.ctrlKey || !e.shiftKey || e.metaKey || e.altKey || e.isComposing ||
+          e.defaultPrevented || document.querySelector("dialog[open], [aria-modal=true]")) return;
+      const el = e.target instanceof Element ? e.target : null;
+      if (el?.closest("input, select, textarea, [contenteditable]") && !el.closest(".terminal-host")) return;
+      const code = e.code;
+      let run: (() => void) | undefined;
+      if (code === "KeyK") run = () => help.current?.showModal();
+      if (code === "Space") run = () => {
+        if (!expanded && root.querySelector(".launcher")) return focusLauncher();
+        pendingLauncher.current = true;
+        expand(false);
+        setLaunch(true);
+      };
+      if (current && !catalog) {
+        const panes = root.querySelectorAll<HTMLElement>(".desk-pane");
+        const pane = el?.closest(".desk-pane") ?? panes[0];
+        const enter = (item: Element) => {
+          item.querySelector<HTMLElement>(".terminal-host textarea")?.focus();
+          if (panes.length > 1 && panes[0].offsetTop !== panes[1].offsetTop) {
+            item.scrollIntoView({ block: "center" });
+          }
+        };
+        if (code === "KeyF") run = () => { expand(!expanded); enter(pane); };
+        if (code === "KeyM" && !el?.closest(".terminal-host")) run = () => enter(pane);
+        if (second && /^Arrow(Left|Right|Up|Down)$/.test(code)) {
+          run = () => enter(panes[Number(code === "ArrowRight" || code === "ArrowDown")]);
+        }
+        if (/^Digit[1-9]$/.test(code)) {
+          const session = open[Number(code.slice(-1)) - 1];
+          if (session) run = () => focus(session);
+        }
+      }
+      if (!run) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) run();
+    }
+    window.addEventListener("keydown", navigate, true);
+    return () => window.removeEventListener("keydown", navigate, true);
+  });
   const available = profiles.filter(([, ready]) => ready).length;
   const hidden = sessions.filter(s => catalog || !open.includes(s));
   return <div ref={desk} className="desk" data-expanded={expanded && !!current && !catalog}>
+    <dialog className="shortcut-guide" ref={help} aria-labelledby="shortcut-title">
+      <div className="desk-tools"><h2 id="shortcut-title">Workspace shortcuts</h2>
+        <button onClick={() => help.current?.close()}>Close</button></div>
+      <p>Hold <kbd>Ctrl</kbd> + <kbd>Shift</kbd> and press</p>
+      <dl>{[
+        ["Space", "Open agent launcher"], ["1–9", "Select session by tab order"],
+        ["← / →", "Focus left or right pane"], ["↑ / ↓", "Focus upper or lower pane"],
+        ["F", "Toggle focus mode"], ["M", "Switch between terminal and controls"],
+        ["K", "Show this guide"],
+      ].map(([keys, description]) => <div key={keys}><dt><kbd>{keys}</kbd></dt><dd>{description}</dd></div>)}</dl>
+      <p className="note">Esc closes this guide. In a terminal, Ctrl+C interrupts the running command.</p>
+    </dialog>
     {saveFailed && <p role="alert">Windows couldn’t save this layout. You can find running sessions under Agents.</p>}
     {forgotten && <p role="status">A previous session is no longer available. Launching an agent starts a new process. <button onClick={() => setForgotten(false)}>Dismiss</button></p>}
     <section className="desk-project">
@@ -241,6 +320,7 @@ export default function Studio({ catalog }: { catalog: boolean }) {
       <div><h2>{folder ? basename(folder) : "Choose a project"}</h2>
         <p>{folder || "Start with a local folder. You can change projects at any time."}</p></div>
       <button className={folder ? "" : "start"} disabled={busy} onClick={choose}>Open folder</button>
+      {(!current || catalog) && <button onClick={() => help.current?.showModal()}>Shortcuts</button>}
       {current && !catalog && <button className="start" onClick={() => setLaunch(!launch)}>{launch ? "Hide launcher" : "+ New agent"}</button>}
     </section>
     {recent.length > 1 && <details className="recent-projects">
@@ -258,10 +338,10 @@ export default function Studio({ catalog }: { catalog: boolean }) {
       <div className="desk-tools"><h2>Start an agent</h2><span>{available} available</span>
         <button onClick={() => reload(n => n + 1)}>Check again</button></div>
       <div className="profile-grid">{profiles.map(([profile, ready]) =>
-        <button key={profile} disabled={!ready || busy || !!unavailable} onClick={() => start(profile)}>
+        <button key={profile} aria-describedby={"description-" + profile} disabled={!ready || busy || !!unavailable} onClick={() => start(profile)}>
           <span data-profile={profile} className="profile-icon" aria-hidden="true">{profile === "PowerShell" ? ">_" : profile === "Claude" ? "✳" : "◇"}</span>
           <strong>{profile}</strong>
-          <small aria-hidden="true">{profileCopy[profile]}</small>
+          <small id={"description-" + profile} aria-hidden="true">{profileCopy[profile]}</small>
           <span>{ready ? (folder ? "Launch →" : "Select folder →") : "Not detected"}</span>
         </button>)}</div>
       {available < profiles.length && <p className="note">Missing an agent? Install its Windows CLI and restart BitCadence so it can find the executable on PATH.</p>}
@@ -272,6 +352,7 @@ export default function Studio({ catalog }: { catalog: boolean }) {
         {other.length > 0 && <select aria-label="Split with" value={second?.id || ""} onChange={e => update({ split: e.target.value })}>
           <option value="">Single pane</option>{other.map(s => <option key={s.id} value={s.id}>Split with {name(s)}</option>)}
         </select>}
+        <button title="Ctrl+Shift+K" onClick={() => help.current?.showModal()}>Shortcuts</button>
         <button aria-expanded={inspect} onClick={() => setInspect(!inspect)}>Changes</button>
         <button aria-pressed={expanded} onClick={() => expand(!expanded)}>{expanded ? "Exit focus" : "Focus mode"}</button>
         <button onClick={() => setRename(current.id)}>Rename</button>
@@ -291,7 +372,7 @@ export default function Studio({ catalog }: { catalog: boolean }) {
       <div className="desk-panes">{[current, second].map(s => s && <Pane key={s.id} session={s} name={name(s)}
         detach={() => update({ tabs: tabs.filter(id => id !== s.id), active: s === current ? second?.id || other[0]?.id || "" : current.id, split: "" })}
         stop={() => perform(() => invoke("agent_stop", { id: s.id }))} />)}</div>
-      <p className="note"><kbd>Ctrl Shift M</kbd> moves focus out of the terminal. Interrupt sends Ctrl+C. Detach keeps the agent running.</p>
+      <p className="note"><kbd>Ctrl Shift M</kbd> switches between the terminal and controls. Ctrl+Shift+K shows shortcuts. Interrupt sends Ctrl+C. Detach keeps the agent running.</p>
     </>}
     {loaded && !unavailable && (catalog || !current || hidden.length > 0) && <section className="desk-list">
       <div className="desk-tools"><h2>{catalog ? "All sessions" : "Other sessions"}</h2>

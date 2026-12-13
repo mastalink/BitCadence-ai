@@ -218,11 +218,15 @@ fn pump(mut pipe: File, chunks: SyncSender<Vec<u8>>, closed: &AtomicBool) {
             Err(_) => return,
         };
         let mut chunk = buffer[..count].to_vec();
-        while !closed.load(Ordering::Acquire) {
+        loop {
             match chunks.try_send(chunk) {
                 Ok(()) | Err(TrySendError::Disconnected(_)) => break,
                 // A slow view holds the program back rather than growing a queue.
                 Err(TrySendError::Full(returned)) => {
+                    // Preserve queued output on shutdown, but never block console teardown.
+                    if closed.load(Ordering::Acquire) {
+                        break;
+                    }
                     chunk = returned;
                     thread::sleep(Duration::from_millis(5));
                 }
@@ -368,17 +372,17 @@ impl Pty {
 
     /// End the client and its console within two seconds. Safe to call more than once.
     pub fn close(&self) {
-        self.closed.store(true, Ordering::Release);
-        let console = self
+        // The thread that takes the console owns the grace period, even if the
+        // reader sees EOF and calls close concurrently.
+        let Some(console) = self
             .console
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .take();
-        self.job
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
-        let Some(console) = console else { return };
+            .take()
+        else {
+            return;
+        };
+        self.closed.store(true, Ordering::Release);
         // Closing tells every attached program to exit. Older Windows blocks here until they do,
         // so it runs aside while we hold the deadline.
         let closing = thread::spawn(move || drop(console));
@@ -387,11 +391,29 @@ impl Pty {
             unsafe { TerminateProcess(self.process.as_raw_handle(), 1) };
             self.exited(KILL_WAIT_MS);
         }
+        // Dropping the private job kills descendants. Allow graceful exit first.
+        self.job
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
         // A write blocked on a full pipe fails once the console is gone; never wait for it here.
         if let Ok(mut input) = self.input.try_lock() {
             input.take();
         }
         drop(closing);
+    }
+
+    /// The workspace reader calls this once after close. Bound the wait even if
+    /// a console fails to signal EOF. The sink retains only its replay window.
+    pub fn drain_tail(&self, mut accept: impl FnMut(Vec<u8>)) {
+        let output = self.output.lock().unwrap_or_else(PoisonError::into_inner);
+        let deadline = std::time::Instant::now() + Duration::from_millis(1800);
+        while let Some(left) = deadline.checked_duration_since(std::time::Instant::now()) {
+            match output.recv_timeout(left) {
+                Ok(bytes) => accept(bytes),
+                Err(_) => break,
+            }
+        }
     }
 }
 

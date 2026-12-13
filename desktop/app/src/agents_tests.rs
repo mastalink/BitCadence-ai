@@ -139,3 +139,51 @@ async fn installed_cli_paints() {
         assert!(count > 64)
     }
 }
+
+#[tokio::test]
+async fn final_output_survives_shell_exit_and_replay() {
+    let id = Uuid::new_v4().to_string();
+    pipe::call(Request::Start {
+        id: id.clone(),
+        folder: std::env::temp_dir().display().to_string(),
+        profile: "PowerShell".into(),
+        exe: executable("PowerShell").unwrap(),
+    })
+    .await
+    .unwrap();
+    command(&id, "Write-Output (9050+1)", "9051").await;
+    pipe::call(Request::Write {
+        id: id.clone(),
+        data: "Write-Output ('FINAL-' + (9050+2)); exit\r".into(),
+    })
+    .await
+    .unwrap();
+    for _ in 0..2 {
+        let mut cursor = 0;
+        let mut all = Vec::new();
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            assert!(std::time::Instant::now() < deadline);
+            let Reply::Output {
+                bytes,
+                cursor: next,
+                ended,
+                ..
+            } = pipe::call(Request::Read {
+                id: id.clone(),
+                cursor,
+            })
+            .await
+            .unwrap()
+            else {
+                panic!()
+            };
+            all.extend(bytes);
+            cursor = next;
+            if ended {
+                break;
+            }
+        }
+        assert!(String::from_utf8_lossy(&all).contains("FINAL-9052"));
+    }
+}

@@ -216,7 +216,7 @@ export function App({ transport, session, cockpit: CockpitScreen, studio: Studio
     const onKey = (event: KeyboardEvent) => {
       // Keys typed into a terminal belong to the program in it.
       if (event.target instanceof Element && event.target.closest(".terminal-host")) return;
-      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k") {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k" && !document.querySelector(".shortcut-guide[open]")) {
         event.preventDefault();
         setPanelOpen(false);
         setPaletteOpen((open) => !open);

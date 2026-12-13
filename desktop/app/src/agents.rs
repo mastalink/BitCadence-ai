@@ -108,6 +108,10 @@ impl Session {
             }
         }
         self.pty.close();
+        self.pty.drain_tail(|bytes| {
+            self.output.lock().unwrap().push(bytes);
+            self.ready.notify_all();
+        });
         self.output.lock().unwrap().ended = true;
         self.ready.notify_all();
     }

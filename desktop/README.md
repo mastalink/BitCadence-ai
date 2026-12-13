@@ -8,6 +8,24 @@ Workspaces opens first. Choose a trusted folder and an installed Codex, Claude o
 
 Use **New agent** to add a tab. Rename or reorder tabs, choose a second session in **Split with**, and use Ctrl+Shift+M to leave terminal input. **Detach** closes a view. **Agents** lists sessions across projects. **Interrupt** sends Ctrl+C, whose meaning depends on the agent. **Stop** confirms termination of the selected session and its process tree. It cannot undo remote actions.
 
+### Workspace keyboard controls
+
+Hold **Ctrl+Shift** and press a key below. These shortcuts apply in the desktop workspace, including terminal input. Form fields keep their editing shortcuts. Press **Esc** to dismiss the guide.
+
+| Key | Action |
+| --- | --- |
+| K | Show the shortcut guide |
+| Space | Open the launcher and focus an available profile |
+| 1–9 | Select a session by its position in the current project |
+| Left / Right | Focus the first or second split pane |
+| Up / Down | Move between stacked panes on narrow screens |
+| F | Toggle focus mode |
+| M | Leave the terminal for Reconnect or Detach, or return from its controls |
+
+When a read fails or stalls for ten seconds, input pauses. Choose **Reconnect** to replay the same session. Check its output before repeating a command. Reconnecting does not resend input or launch another process.
+
+### Session lifetime
+
 Closing the desktop leaves local agents running. Reopen the same executable under the same Windows logon to reattach. The desktop remembers recent paths, tab names, layout and replay positions locally. Terminal bytes stay in memory in the background host. Each session keeps up to 512 KiB and the host retains up to 12 sessions, removing ended sessions first. Older output can be lost, and a replay may need a terminal redraw. An idle host with no running sessions exits after a minute without requests. Sign-out, restart or a host crash ends local sessions. Starting again creates a new process.
 
 Open **Changes** in a session to review the current Git branch and changed paths without leaving the workspace. **Refresh changes** takes a new snapshot. The filter searches paths in the listed results. The view covers the whole working tree, including work by other tools. It distinguishes staged, modified, deleted, conflicted and untracked entries. It omits submodules, displays up to 200 entries, and stops if Git takes more than six seconds or produces over 256 KiB. Choose the repository root and use a standard Git for Windows installation. The request contains only a session ID. The native bridge gets the project path from the host.

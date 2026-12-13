@@ -54,6 +54,7 @@ export type Mock = {
   /** herdr is found on this computer. Without it the native side answers nothing about a cockpit. */
   herdr?: boolean;
   loseLaunchReply?: boolean;
+  hangFirstRead?: boolean;
   plugins?: Overview;
   pluginError?: string;
   /** The owner answers no in the native dialog. */
@@ -110,6 +111,10 @@ export async function open(page: Page, hash = "", mock: Mock = {}) {
             return started;
           }
           if (cmd === "agent_read") {
+            if (mock.hangFirstRead) {
+              mock.hangFirstRead = false;
+              return new Promise(() => {});
+            }
             await pause(120);
             const bytes = request.cursor ? [] : Array.from(new TextEncoder().encode("Ready\r\n"));
             return { bytes, cursor: request.cursor + bytes.length, ended: false, lost: false };
