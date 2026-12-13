@@ -188,6 +188,7 @@ test("agent isolation admits named profiles and bounded interaction only", () =>
     { cmd: "agent_read", payload: { id, cursor: 0 } },
     { cmd: "agent_resize", payload: { id, columns: 80, rows: 32 } },
     { cmd: "agent_write", payload: { id, data: "\x03" } },
+    { cmd: "agent_changes", payload: { id } },
     { cmd: "agent_stop", payload: { id } },
   ]) {
     expect(validate(message)).toBe(message);
@@ -199,6 +200,7 @@ test("agent isolation admits named profiles and bounded interaction only", () =>
     { cmd: "agent_read", payload: { id, cursor: -1 } },
     { cmd: "agent_resize", payload: { id, columns: 501, rows: 32 } },
     { cmd: "agent_write", payload: { id, data: "x".repeat(8193) } },
+    { cmd: "agent_changes", payload: { id, folder: "C:" } },
     { cmd: "agent_stop", payload: { id: "*" } },
   ]) expect(() => validate(message)).toThrow("Desktop IPC request denied");
 });

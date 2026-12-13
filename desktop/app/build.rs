@@ -27,6 +27,7 @@ fn main() {
             "set_link_handler",
             "set_native_notifications",
             "set_close_to_tray",
+            "agent_changes",
             "agent_profiles",
             "agent_folder",
             "agent_start",

@@ -2,12 +2,18 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { chunks } from "../core/terminal";
 import { createTerminal } from "./xterm";
+import { Changes } from "./Changes";
 import "./studio.css";
 
 type Session = { id: string; profile: string; folder: string; ended: boolean };
 type Frame = { bytes: number[]; cursor: number; lost: boolean; ended: boolean };
 type Profile = [string, boolean];
 type Layout = { recent: string[]; tabs: string[]; names: Record<string, string>; split: string; active: string };
+const profileCopy: Record<string, string> = {
+  Codex: "Plan, edit and test code",
+  Claude: "Explore a codebase and review changes",
+  PowerShell: "Run local tools and scripts",
+};
 const key = "bitcadence.studio.v1";
 const basename = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) || path;
 function restore(): Layout {
@@ -44,8 +50,10 @@ function Pane({ session, name, detach, stop }: {
     let replaying = replayUntil > 0;
     term.options.disableStdin = replaying || session.ended;
     const fail = () => {
+      if (!alive || stopped) return;
       stopped = true;
-      if (alive) setState("Disconnected");
+      term.options.disableStdin = true;
+      setState("Disconnected");
     };
     const resize = () => {
       if (!alive || stopped || session.ended) return;
@@ -72,6 +80,7 @@ function Pane({ session, name, detach, stop }: {
         if (!alive || stopped) return;
         if (frame.lost) { term.reset(); setTrimmed(true); }
         if (frame.bytes.length) await new Promise<void>(done => term.write(new Uint8Array(frame.bytes), done));
+        if (!alive || stopped) return;
         cursor = frame.cursor;
         replaying = cursor < replayUntil;
         term.options.disableStdin = replaying || frame.ended || session.ended;
@@ -94,7 +103,7 @@ function Pane({ session, name, detach, stop }: {
   return <section className="desk-pane" aria-label={name}>
     <div className="desk-tools">
       <strong>{name}</strong>
-      <span role="status">{state}</span>
+      <span className="pane-state" data-state={state} role="status">{state}</span>
       {state === "Disconnected" && <button onClick={() => retry(n => n + 1)}>Reconnect</button>}
       {!session.ended && <>
         <button disabled={state !== "Connected"} title="Send Ctrl+C" onClick={() => send.current("\x03")}>Interrupt</button>
@@ -103,6 +112,7 @@ function Pane({ session, name, detach, stop }: {
       <button ref={exit} onClick={detach} title="Close this view and leave the process alone">Detach</button>
     </div>
     <div ref={host} className="terminal-host" role="group" aria-label={name + " terminal"} />
+    {state === "Disconnected" && <p role="alert">Input paused. Reconnect to check the last output before repeating a command.</p>}
     {trimmed && <p className="note">Earlier output fell outside the replay buffer.</p>}
   </section>;
 }
@@ -117,22 +127,35 @@ export default function Studio({ catalog }: { catalog: boolean }) {
   const [refresh, reload] = useState(0);
   const [rename, setRename] = useState("");
   const [launch, setLaunch] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [inspect, setInspect] = useState(false);
+  const [expanded, expand] = useState(false);
+  const [forgotten, setForgotten] = useState(false);
+  const starting = useRef(false);
+  const revision = useRef(0);
+  const target = useRef("");
+  const [saveFailed, setSaveFailed] = useState(false);
   const { tabs, names, recent, active, split } = layout;
   const folder = recent[0] || "";
   const update = (patch: Partial<Layout>) => setLayout(old => ({ ...old, ...patch }));
   useEffect(() => {
-    try { localStorage.setItem(key, JSON.stringify(layout)); } catch { /* Session-only layout. */ }
+    try { localStorage.setItem(key, JSON.stringify(layout)); } catch { setSaveFailed(true); }
   }, [layout]);
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
     async function sync() {
+      const before = revision.current;
       try {
         const list = await invoke<Session[]>("agent_sessions");
         if (!alive) return;
-        setUnavailable("");
-        setSessions(list);
-      } catch (e) { if (alive) setUnavailable(String(e)); }
+        // A query that began before a launch must never replace the launch response.
+        if (!starting.current && before === revision.current) {
+          setUnavailable("");
+          setSessions(list);
+          setLoaded(true);
+        }
+      } catch (e) { if (alive && before === revision.current) setUnavailable(String(e)); }
       if (alive) timer = setTimeout(sync, 4000);
     }
     void sync();
@@ -140,6 +163,19 @@ export default function Studio({ catalog }: { catalog: boolean }) {
       .catch(e => { if (alive) setError(String(e)); });
     return () => { alive = false; clearTimeout(timer); };
   }, [refresh]);
+  useEffect(() => {
+    if (!loaded || unavailable || busy) return;
+    const live = new Set(sessions.map(s => s.id));
+    const stale = tabs.filter(id => !live.has(id));
+    if (stale.length) setForgotten(true);
+    if (!stale.length && Object.keys(names).every(id => live.has(id))) return;
+    try {
+      for (const id of [...stale, ...Object.keys(names).filter(id => !live.has(id))]) localStorage.removeItem("bitcadence.replay." + id);
+    } catch { /* Storage can be disabled. */ }
+    setLayout(old => ({ ...old, tabs: old.tabs.filter(id => live.has(id)),
+      names: Object.fromEntries(Object.entries(old.names).filter(([id]) => live.has(id))),
+      active: live.has(old.active) ? old.active : "", split: live.has(old.split) ? old.split : "" }));
+  }, [sessions, loaded, unavailable, busy, tabs, names]);
   const name = (s: Session) => names[s.id] || s.profile + " · " + s.id.slice(0, 4);
   const find = (id: string) => sessions.find(s => s.id === id);
   const open = tabs.map(find).filter((s): s is Session => !!s && s.folder === folder);
@@ -147,7 +183,15 @@ export default function Studio({ catalog }: { catalog: boolean }) {
   const other = open.filter(s => s !== current);
   const second = other.find(s => s.id === split);
   const recentWith = (path: string) => [path, ...recent.filter(p => p !== path)].slice(0, 6);
+  const desk = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!current || catalog) { expand(false); setInspect(false); return; }
+    if (target.current !== current.id) return;
+    target.current = "";
+    desk.current?.querySelector<HTMLTextAreaElement>(".terminal-host textarea")?.focus();
+  }, [current?.id, catalog, layout]);
   const focus = (s: Session) => {
+    target.current = s.id;
     update({ recent: recentWith(s.folder), active: s.id,
       tabs: [...new Set([...tabs.filter(id => find(id)), s.id])],
       split: s.id === split ? current?.id || "" : second?.id || "" });
@@ -156,11 +200,13 @@ export default function Studio({ catalog }: { catalog: boolean }) {
     if (catalog) location.hash = "#/workspaces";
   };
   const perform = async (work: () => Promise<void>) => {
-    if (busy) return;
+    if (starting.current) return;
+    starting.current = true;
+    revision.current++;
     setBusy(true);
     setError("");
     try { await work(); } catch (e) { setError(String(e)); }
-    finally { setBusy(false); reload(n => n + 1); }
+    finally { starting.current = false; setBusy(false); reload(n => n + 1); }
   };
   const choose = () => perform(async () => {
     const path = await invoke<string | null>("agent_folder");
@@ -170,7 +216,13 @@ export default function Studio({ catalog }: { catalog: boolean }) {
     const path = folder || await invoke<string | null>("agent_folder");
     if (!path) return;
     const request = { id: crypto.randomUUID(), profile, folder: path };
-    const session = await invoke<Session | null>("agent_start", request);
+    // A lost acknowledgement can mean the process already exists. Never retry the launch blindly.
+    const session = await invoke<Session | null>("agent_start", request).catch(async failure => {
+      const list = await invoke<Session[]>("agent_sessions").catch(() => []);
+      const recovered = list.find(s => s.id === request.id && s.folder === path && s.profile === profile);
+      if (!recovered) throw failure;
+      return recovered;
+    });
     if (session) { setSessions(list => [...list.filter(s => s.id !== session.id), session]); focus(session); }
   });
   const swap = (direction: number) => {
@@ -181,8 +233,9 @@ export default function Studio({ catalog }: { catalog: boolean }) {
   };
   const available = profiles.filter(([, ready]) => ready).length;
   const hidden = sessions.filter(s => catalog || !open.includes(s));
-  const missing = tabs.filter(id => !find(id));
-  return <div className="desk">
+  return <div ref={desk} className="desk" data-expanded={expanded && !!current && !catalog}>
+    {saveFailed && <p role="alert">Windows couldn’t save this layout. You can find running sessions under Agents.</p>}
+    {forgotten && <p role="status">A previous session is no longer available. Launching an agent starts a new process. <button onClick={() => setForgotten(false)}>Dismiss</button></p>}
     <section className="desk-project">
       <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M3 6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18"/></svg>
       <div><h2>{folder ? basename(folder) : "Choose a project"}</h2>
@@ -190,18 +243,25 @@ export default function Studio({ catalog }: { catalog: boolean }) {
       <button className={folder ? "" : "start"} disabled={busy} onClick={choose}>Open folder</button>
       {current && !catalog && <button className="start" onClick={() => setLaunch(!launch)}>{launch ? "Hide launcher" : "+ New agent"}</button>}
     </section>
-    {recent.length > 1 && <div className="desk-tools">Recent
-      {recent.slice(1).map(path => <button key={path} title={path} onClick={() => update({ recent: recentWith(path), active: "", split: "" })}>{basename(path)}</button>)}
-    </div>}
+    {recent.length > 1 && <details className="recent-projects">
+      <summary>Recent projects ({recent.length - 1})</summary>
+      {recent.slice(1).map(path => <div className="desk-tools" key={path}>
+        <button onClick={() => { update({ recent: recentWith(path), active: "", split: "" }); setLaunch(false); }}>{basename(path)}</button>
+        <code>{path}</code>
+        <button aria-label={"Forget " + path} onClick={() => update({ recent: recent.filter(item => item !== path) })}>Forget</button>
+      </div>)}
+    </details>}
     {(error || unavailable) && <p role="alert">{error || unavailable} <button onClick={() => { setError(""); reload(n => n + 1); }}>Retry</button></p>}
     {busy && <p role="status">Waiting for Windows…</p>}
-    {(!current || catalog || launch) && <section className="launcher">
+    {!loaded && !unavailable && <p role="status">Checking for running sessions…</p>}
+    {(loaded || unavailable) && (!current || catalog || launch) && <section className="launcher">
       <div className="desk-tools"><h2>Start an agent</h2><span>{available} available</span>
         <button onClick={() => reload(n => n + 1)}>Check again</button></div>
       <div className="profile-grid">{profiles.map(([profile, ready]) =>
         <button key={profile} disabled={!ready || busy || !!unavailable} onClick={() => start(profile)}>
-          <span className="profile-icon" aria-hidden="true">{profile === "PowerShell" ? ">_" : profile === "Claude" ? "✳" : "◇"}</span>
+          <span data-profile={profile} className="profile-icon" aria-hidden="true">{profile === "PowerShell" ? ">_" : profile === "Claude" ? "✳" : "◇"}</span>
           <strong>{profile}</strong>
+          <small aria-hidden="true">{profileCopy[profile]}</small>
           <span>{ready ? (folder ? "Launch →" : "Select folder →") : "Not detected"}</span>
         </button>)}</div>
       {available < profiles.length && <p className="note">Missing an agent? Install its Windows CLI and restart BitCadence so it can find the executable on PATH.</p>}
@@ -212,25 +272,28 @@ export default function Studio({ catalog }: { catalog: boolean }) {
         {other.length > 0 && <select aria-label="Split with" value={second?.id || ""} onChange={e => update({ split: e.target.value })}>
           <option value="">Single pane</option>{other.map(s => <option key={s.id} value={s.id}>Split with {name(s)}</option>)}
         </select>}
+        <button aria-expanded={inspect} onClick={() => setInspect(!inspect)}>Changes</button>
+        <button aria-pressed={expanded} onClick={() => expand(!expanded)}>{expanded ? "Exit focus" : "Focus mode"}</button>
         <button onClick={() => setRename(current.id)}>Rename</button>
         {other.length > 0 && <>
           <button aria-label="Move tab left" disabled={current === open[0]} onClick={() => swap(-1)}>←</button>
           <button aria-label="Move tab right" disabled={current === open.at(-1)} onClick={() => swap(1)}>→</button>
         </>}
       </div>
+      {inspect && <Changes key={current.id} id={current.id} />}
       {rename === current.id && <form className="desk-tools" onSubmit={e => {
         e.preventDefault();
         const label = String(new FormData(e.currentTarget).get("label")).trim();
         if (label) update({ names: { ...names, [current.id]: label } });
         setRename("");
-      }}><input aria-label="Session name" name="label" defaultValue={name(current)} maxLength={35} required autoFocus />
+      }}><input aria-label="Session name" name="label" defaultValue={name(current)} maxLength={35} required autoFocus onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); focus(current); } }} />
         <button>Save</button><button type="button" onClick={() => setRename("")}>Cancel</button></form>}
       <div className="desk-panes">{[current, second].map(s => s && <Pane key={s.id} session={s} name={name(s)}
         detach={() => update({ tabs: tabs.filter(id => id !== s.id), active: s === current ? second?.id || other[0]?.id || "" : current.id, split: "" })}
         stop={() => perform(() => invoke("agent_stop", { id: s.id }))} />)}</div>
       <p className="note"><kbd>Ctrl Shift M</kbd> moves focus out of the terminal. Interrupt sends Ctrl+C. Detach keeps the agent running.</p>
     </>}
-    <section className="desk-list">
+    {loaded && !unavailable && (catalog || !current || hidden.length > 0) && <section className="desk-list">
       <div className="desk-tools"><h2>{catalog ? "All sessions" : "Other sessions"}</h2>
         <span>{sessions.filter(s => !s.ended).length} running</span></div>
       {!hidden.length && <p className="note">{current ? "All sessions are open in this project." : "Sessions appear here after launch. Closing BitCadence leaves them running until you stop them or sign out."}</p>}
@@ -238,7 +301,6 @@ export default function Studio({ catalog }: { catalog: boolean }) {
         <strong>{name(s)}</strong><span>{s.ended ? "Ended" : "Running"}</span><code>{s.folder}</code>
         <button onClick={() => focus(s)}>{s.ended ? "Read output" : "Open session"}</button>
       </div>)}
-      {!!missing.length && !unavailable && sessions.length === 0 && <p className="note">Previous sessions are no longer on this host. Starting an agent creates a new process.</p>}
-    </section>
+    </section>}
   </div>;
 }

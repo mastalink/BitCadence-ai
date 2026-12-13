@@ -29,6 +29,7 @@
     "allow-set-link-handler",
     "allow-set-native-notifications",
     "allow-set-close-to-tray",
+    "allow-agent-changes",
     "allow-agent-profiles",
     "allow-agent-folder",
     "allow-agent-start",

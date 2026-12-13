@@ -11,6 +11,12 @@ mod agents {
             pub fn $name() -> Result<(), &'static str> { Err("Local agent sessions require Windows.") }
         )* };
     }
+    pub mod changes {
+        #[tauri::command]
+        pub fn agent_changes() -> Result<(), &'static str> {
+            Err("Windows required")
+        }
+    }
     unsupported!(
         agent_profiles,
         agent_folder,
@@ -324,6 +330,7 @@ fn main() {
             shell::set_link_handler,
             shell::set_native_notifications,
             shell::set_close_to_tray,
+            agents::changes::agent_changes,
             agents::agent_profiles,
             agents::agent_folder,
             agents::agent_start,

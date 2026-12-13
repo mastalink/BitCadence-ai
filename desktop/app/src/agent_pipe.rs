@@ -117,43 +117,61 @@ pub fn serve() -> io::Result<()> {
                 .create(&name)?;
             let host = Arc::new(Host::default());
             loop {
-                if tokio::time::timeout(
+                match tokio::time::timeout(
                     Duration::from_secs(if cfg!(test) { 2 } else { 60 }),
                     listener.connect(),
                 )
                 .await
-                .is_err()
                 {
-                    if (cfg!(test) || host.idle()) && Arc::strong_count(&host) == 1 {
-                        return Ok(());
+                    Err(_) => {
+                        if (cfg!(test) || host.idle()) && Arc::strong_count(&host) == 1 {
+                            return Ok(());
+                        }
                     }
-                    continue;
-                }
-                let mut pipe = listener;
-                listener = ServerOptions::new()
-                    .reject_remote_clients(true)
-                    .create(&name)?;
-                if verify(pipe.as_raw_handle(), true).is_err() {
-                    continue;
-                }
-                let owner = host.clone();
-                tokio::spawn(async move {
-                    let Ok(Ok(request)) = tokio::time::timeout(
-                        Duration::from_secs(3),
-                        read::<Request>(&mut pipe, 65536),
-                    )
-                    .await
-                    else {
-                        return;
-                    };
-                    if let Ok(answer) =
-                        tokio::task::spawn_blocking(move || owner.handle(request)).await
-                    {
-                        let _ =
-                            tokio::time::timeout(Duration::from_secs(4), write(&mut pipe, answer))
+                    Ok(result) => {
+                        // Keep a pipe instance open across a disconnect or resource pressure.
+                        // Exiting the host here would terminate every active job object.
+                        let mut pipe = listener;
+                        listener = loop {
+                            match ServerOptions::new()
+                                .reject_remote_clients(true)
+                                .create(&name)
+                            {
+                                Ok(next) => break next,
+                                Err(error) if host.idle() && Arc::strong_count(&host) == 1 => {
+                                    return Err(error)
+                                }
+                                Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
+                            }
+                        };
+                        if result.is_err() {
+                            continue;
+                        }
+                        if verify(pipe.as_raw_handle(), true).is_err() {
+                            continue;
+                        }
+                        let owner = host.clone();
+                        tokio::spawn(async move {
+                            let Ok(Ok(request)) = tokio::time::timeout(
+                                Duration::from_secs(3),
+                                read::<Request>(&mut pipe, 65536),
+                            )
+                            .await
+                            else {
+                                return;
+                            };
+                            if let Ok(answer) =
+                                tokio::task::spawn_blocking(move || owner.handle(request)).await
+                            {
+                                let _ = tokio::time::timeout(
+                                    Duration::from_secs(4),
+                                    write(&mut pipe, answer),
+                                )
                                 .await;
+                            }
+                        });
                     }
-                });
+                }
             }
         })
 }

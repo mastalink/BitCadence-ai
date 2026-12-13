@@ -52,6 +52,7 @@ window.__TAURI_ISOLATION_HOOK__ = (message) => {
     "agent_read": () => exactly("id", "cursor") && agent() && Number.isSafeInteger(payload.cursor) && payload.cursor >= 0,
     "agent_write": () => exactly("id", "data") && agent() && sized(payload.data, 8192),
     "agent_resize": () => exactly("id", "columns", "rows") && agent() && size(),
+    "agent_changes": () => only("id") && agent(),
     "agent_stop": () => only("id") && agent(),
     "cockpit_pane_read": () => only("paneId") && typeof payload.paneId === "string" && paneId.test(payload.paneId),
     "cockpit_run_job": () =>

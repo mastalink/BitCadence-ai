@@ -53,6 +53,7 @@ export type Mock = {
   gatewayError?: string;
   /** herdr is found on this computer. Without it the native side answers nothing about a cockpit. */
   herdr?: boolean;
+  loseLaunchReply?: boolean;
   plugins?: Overview;
   pluginError?: string;
   /** The owner answers no in the native dialog. */
@@ -99,9 +100,13 @@ export async function open(page: Page, hash = "", mock: Mock = {}) {
           const sessions: Agent[] = JSON.parse(sessionStorage.getItem("test.sessions") || "[]");
           const request = args as unknown as Agent & { cursor: number };
           if (cmd === "agent_sessions") return sessions;
+          if (cmd === "agent_changes") return { branch: "main", truncated: false, files: [
+            ["MM", "src/feature.ts"], ["??", "notes.md"], [" D", "old file.txt"],
+          ] };
           if (cmd === "agent_start") {
             const started = { ...request, ended: false };
             sessionStorage.setItem("test.sessions", JSON.stringify([...sessions, started]));
+            if (mock.loseLaunchReply) throw "Session host timed out.";
             return started;
           }
           if (cmd === "agent_read") {

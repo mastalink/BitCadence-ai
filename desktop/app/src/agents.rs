@@ -1,4 +1,6 @@
 //! Closed launch profiles and a bounded in-memory replay buffer. No shell command IPC.
+#[path = "workspace_changes.rs"]
+pub mod changes;
 #[path = "agent_pipe.rs"]
 mod pipe;
 use bcd_cockpit::Pty;
@@ -160,13 +162,15 @@ impl Host {
                     }
                     return Ok(Reply::Started(old.snapshot()));
                 }
-                if sessions.len() >= 12 {
+                let evict = if sessions.len() >= 12 {
                     let oldest = sessions
                         .iter()
                         .position(|s| s.snapshot().ended)
                         .ok_or("Twelve sessions are running. Stop one before starting another.")?;
-                    sessions.remove(oldest);
-                }
+                    Some(oldest)
+                } else {
+                    None
+                };
                 if executable(&profile).as_ref() != Some(&exe) || !valid_folder(&folder) {
                     return Err("Profile or project changed. Refresh and try again.".into());
                 }
@@ -188,6 +192,10 @@ impl Host {
                 std::thread::Builder::new()
                     .spawn(move || worker.drain())
                     .map_err(|_| "Cannot start terminal reader")?;
+                // Failed launches must leave the previous session history intact.
+                if let Some(oldest) = evict {
+                    sessions.remove(oldest);
+                }
                 sessions.push(session.clone());
                 Ok(Reply::Started(session.snapshot()))
             }
