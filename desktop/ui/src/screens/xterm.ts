@@ -52,7 +52,7 @@ export function createTerminal(host: HTMLElement, leave: () => void) {
   const fit = new FitAddon();
   terminal.loadAddon(fit);
   terminal.attachCustomKeyEventHandler((event) => {
-    if (!(event.ctrlKey && event.shiftKey && event.code === "KeyM")) return true;
+    if (event.isComposing || event.altKey || event.metaKey || !(event.ctrlKey && event.shiftKey && event.code === "KeyM")) return true;
     event.preventDefault();
     if (event.type === "keydown") leave();
     return false;

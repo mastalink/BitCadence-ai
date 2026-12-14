@@ -10,19 +10,29 @@ Use **New agent** to add a tab. Rename or reorder tabs, choose a second session 
 
 ### Workspace keyboard controls
 
-Hold **Ctrl+Shift** and press a key below. These shortcuts apply in the desktop workspace, including terminal input. Form fields keep their editing shortcuts. Press **Esc** to dismiss the guide.
+Use **Commands** to search for agents, open sessions, Git status, layouts, jobs and app screens. Outside terminal input, Ctrl+K opens the same menu. Inside a terminal use Ctrl+Shift+P. Use the arrow keys and Enter to choose a result, or Esc to return. Starting a process still requires Windows confirmation.
 
-| Key | Action |
+Hold **Ctrl+Shift** and press a key below. Open **Shortcuts** to change the first seven bindings or reset them. Duplicate keys are unavailable. These settings stay on this device. Form fields retain their editing shortcuts.
+
+| Default key | Action |
 | --- | --- |
-| K | Show the shortcut guide |
-| Space | Open the launcher and focus an available profile |
-| 1–9 | Select a session by its position in the current project |
-| Left / Right | Focus the first or second split pane |
-| Up / Down | Move between stacked panes on narrow screens |
+| P | Search commands |
+| K | Customize shortcuts |
+| Space | Open the agent launcher |
 | F | Toggle focus mode |
-| M | Leave the terminal for Reconnect or Detach, or return from its controls |
+| J | Focus the left or upper pane |
+| L | Focus the right or lower pane |
+| B | Save or restore a layout |
+| 1–9 | Select a session by tab order |
+| M | Switch between terminal input and Reconnect or Detach |
 
-When a read fails or stalls for ten seconds, input pauses. Choose **Reconnect** to replay the same session. Check its output before repeating a command. Reconnecting does not resend input or launch another process.
+Ctrl+Shift+Arrow passes through to the terminal by default. Enable arrow navigation in **Shortcuts** to use left/up and right/down to switch panes as in Preview 3.
+
+### Saved layouts
+
+Open **Layouts**, enter a unique name and choose **Save layout**. The saved view records the project path, running tab IDs and order, active tab, split and focus mode. Restore from **Layouts** or search for the name in **Commands**. A restore preserves other projects and keeps hidden sessions accessible in **Agents**. It skips ended or missing sessions, even if another agent now has the same name. It never runs commands, starts new processes or stops existing ones. Once every saved session ends, the layout is unavailable. **Forget** removes the saved view only.
+
+If the host fails to answer a read within ten seconds, terminal input pauses. An idle shell that answers with no output remains connected. Use **Reconnect** to replay the same session and check output before repeating any command.
 
 ### Session lifetime
 

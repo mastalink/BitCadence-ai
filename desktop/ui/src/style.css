@@ -171,3 +171,8 @@ pre.body { overflow-wrap: anywhere; font: 0.85rem var(--mono); }
 .ask-step { padding: 0.75rem; }
 .ask-step p { margin: 0; }
 .ask-step .button { margin-top: 0.5rem; }
+
+.palette-hints { display:flex; flex-wrap:wrap; gap:.35rem 1rem; padding:.65rem .45rem .05rem; border-top:1px solid var(--border); font-size:.8rem; color:var(--text-mute); }
+.palette li { gap:.75rem; overflow-wrap:anywhere; justify-content:space-between; }
+.palette li kbd { flex:none; font-size:.74rem; }
+@media(max-width:540px) { .palette li { flex-wrap:wrap; padding:.55rem; gap:.25rem; } }

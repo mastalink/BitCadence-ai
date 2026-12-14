@@ -3,13 +3,14 @@ import type { Prefs } from "./prefs";
 import { PAGES, type Page } from "./route";
 
 export type Action =
+  | { type: "workspace"; run: () => void }
   | { type: "go"; page: Page }
   | { type: "prefs"; change: Partial<Prefs> }
   | { type: "notifications" }
   | { type: "job"; id: string }
   | { type: "refresh" };
 
-export type Command = { id: string; label: string; keywords: string; action: Action };
+export type Command = { id: string; label: string; keywords: string; hint?: string; action: Action };
 
 const showNotifications: Command = {
   id: "notifications",

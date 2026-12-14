@@ -92,11 +92,25 @@
 .shortcut-guide::backdrop { background:#10121688; }
 .shortcut-guide h2 { font-size:1.15rem; }
 .shortcut-guide p { margin-block:1rem; }
-.shortcut-guide dl { display:block; }
-.shortcut-guide dl div { display:flex; gap:1rem; padding:.65rem 0; align-items:center; border-top:1px solid var(--border); }
-.shortcut-guide dt { min-width:4rem; }
-.shortcut-guide dd { margin:0; }
 .shortcut-guide kbd { color:var(--accent); background:var(--accent-soft); padding:.16rem .38rem; border-radius:.3rem; font:600 .85rem var(--mono); }
 @media (max-width:719px), (pointer:coarse) {
   .desk .tabstrip :is(select,button), .desk-pane .desk-tools button, .desk button { min-height:44px; min-width:44px; }
 }
+
+.shortcut-guide .key-row { display:flex; align-items:center; justify-content:space-between; gap:.75rem; padding:.38rem 0; min-height:2.7rem; border-top:1px solid var(--border); }
+.shortcut-guide .key-row select { width:6rem; color:var(--accent); font:600 .86rem var(--mono); }
+.shortcut-guide .key-row input { width:1.25rem; accent-color:var(--accent); }
+.terminal-tips { display:flex; flex-wrap:wrap; gap:.6rem 1.15rem; color:var(--text-mute); font-size:.8rem; padding:.25rem 0; }
+.terminal-tips kbd { white-space:nowrap; }
+.shortcut-guide:not(.layouts) { width:min(32rem,92vw); }
+@media (min-width:720px) and (max-height:820px) {
+  .shortcut-guide:not(.layouts) { padding:1rem; max-height:94vh; }
+  .shortcut-guide .key-row { min-height:2.2rem; padding:.2rem 0; }
+  .shortcut-guide .key-row select { min-height:2rem; padding:.3rem .6rem; }
+  .shortcut-guide p { margin-block:.6rem; }
+}
+.layouts form input { flex:1 1 10rem; }
+.saved-layout { display:grid; gap:.45rem; border-top:1px solid var(--border); padding:.9rem 0; overflow-wrap:anywhere; }
+.saved-layout code { color:var(--text-mute); font-size:.8rem; }
+.saved-layout .desk-tools span { margin-right:auto; }
+.layouts [role=status] { overflow-wrap:anywhere; }

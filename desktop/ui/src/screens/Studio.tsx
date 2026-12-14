@@ -5,7 +5,10 @@ import { createTerminal } from "./xterm";
 import { Changes } from "./Changes";
 import "./studio.css";
 
-type Session = { id: string; profile: string; folder: string; ended: boolean };
+import type { Command } from "../commands";
+import { Layouts, Shortcuts } from "./WorkspaceTools";
+import { readSettings, resolvePreset, storageKey, type Preset, type Session, type Settings } from "./workspaceSettings";
+
 type Frame = { bytes: number[]; cursor: number; lost: boolean; ended: boolean };
 type Profile = [string, boolean];
 type Layout = { recent: string[]; tabs: string[]; names: Record<string, string>; split: string; active: string };
@@ -121,12 +124,25 @@ function Pane({ session, name, detach, stop }: {
       <button ref={exit} onClick={detach} title="Close this view and leave the process alone">Detach</button>
     </div>
     <div ref={host} className="terminal-host" role="group" aria-label={name + " terminal"} />
-    {state === "Disconnected" && <p role="alert">Input paused. Reconnect to check the last output before repeating a command.</p>}
+    {state === "Disconnected" && <p role="alert">The session host didn’t respond. Input paused. Reconnect to check the last output before repeating a command.</p>}
     {trimmed && <p className="note">Earlier output fell outside the replay buffer.</p>}
   </section>;
 }
 
-export default function Studio({ catalog }: { catalog: boolean }) {
+export default function Studio({ catalog, showCommands, palette }: {
+  catalog: boolean; showCommands: () => void; palette: (commands: Command[]) => React.ReactNode;
+}) {
+  const [settings, setSettings] = useState(readSettings);
+  const [notice, setNotice] = useState("");
+  const layouts = useRef<HTMLDialogElement>(null);
+  const { keys } = settings;
+  const edit = (patch: Partial<Settings>) => {
+    const next = { ...settings, ...patch };
+    try { localStorage.setItem(storageKey, JSON.stringify(next)); }
+    catch { return false; }
+    setSettings(next);
+    return true;
+  };
   const [layout, setLayout] = useState(restore);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -143,6 +159,7 @@ export default function Studio({ catalog }: { catalog: boolean }) {
   const starting = useRef(false);
   const revision = useRef(0);
   const target = useRef("");
+  const restoreExpanded = useRef(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const { tabs, names, recent, active, split } = layout;
   const folder = recent[0] || "";
@@ -197,6 +214,7 @@ export default function Studio({ catalog }: { catalog: boolean }) {
     if (!current || catalog) { expand(false); setInspect(false); return; }
     if (target.current !== current.id) return;
     target.current = "";
+    if (restoreExpanded.current) { expand(true); restoreExpanded.current = false; }
     desk.current?.querySelector<HTMLTextAreaElement>(".terminal-host textarea")?.focus();
   }, [current?.id, catalog, layout]);
   const focus = (s: Session) => {
@@ -253,6 +271,58 @@ export default function Studio({ catalog }: { catalog: boolean }) {
       focusLauncher();
     }
   }, [launch, expanded, loaded, unavailable]);
+  const showLauncher = () => {
+    if (!expanded && desk.current?.querySelector(".launcher")) return focusLauncher();
+    pendingLauncher.current = true;
+    expand(false);
+    setLaunch(true);
+  };
+  const ready = loaded && !busy && !unavailable;
+  const live = open.filter(s => !s.ended);
+  const snapshot = current && !current.ended && !catalog ? {
+    folder, tabs: live.map(s => s.id), active: current.id,
+    split: second && !second.ended ? second.id : "", expanded,
+  } : undefined;
+  const apply = (item: Preset) => {
+    const result = resolvePreset(item, sessions, tabs);
+    if (!ready || !result) return;
+    target.current = result.active;
+    restoreExpanded.current = item.expanded;
+    update({ recent: recentWith(item.folder), tabs: result.tabs, active: result.active, split: result.split });
+    setLaunch(false);
+    setRename("");
+    setInspect(false);
+    expand(item.expanded);
+    setNotice(result.missing ? "Restored " + item.title + ". Unavailable sessions skipped: " + result.missing : "");
+    if (catalog) location.hash = "#/workspaces";
+  };
+  const commands: Command[] = [];
+  const add = (id: string, label: string, run: () => void, key?: string, keywords = "") =>
+    commands.push({ id: "workspace-" + id, label, keywords, hint: key && "Ctrl+Shift+" + key, action: { type: "workspace", run } });
+  add("launcher", "Open agent launcher", showLauncher, keys.launcher, "new terminal");
+  add("layouts", "Manage saved layouts", () => layouts.current?.showModal(), keys.layouts, "save preset");
+  add("keys", "Customize workspace shortcuts", () => help.current?.showModal(), keys.guide, "keyboard bindings");
+  if (!busy) add("folder", "Open project folder", choose);
+  if (current && !catalog) {
+    add("focus", expanded ? "Exit focus mode" : "Enter focus mode", () => expand(!expanded), keys.focus);
+    add("changes", inspect ? "Hide project changes" : "Review project changes", () => setInspect(!inspect), undefined, "git status");
+    add("rename", "Rename active session", () => setRename(current.id));
+    if (second) add("single", "Return to single pane", () => update({ split: "" }));
+    for (const s of other) if (s !== second) add("split-" + s.id, "Split with " + name(s), () => update({ split: s.id }));
+  }
+  if (ready) {
+    for (const [index, item] of settings.presets.entries()) if (resolvePreset(item, sessions, tabs)) {
+      add("preset-" + index, "Restore layout · " + item.title, () => apply(item), undefined, item.folder);
+    }
+    for (const [profile, installed] of profiles) if (installed) {
+      add("start-" + profile, "Start " + profile + (folder ? " in " + basename(folder) : "…"), () => start(profile), undefined, "launch agent");
+    }
+    for (const s of sessions) {
+      const i = open.indexOf(s);
+      add("session-" + s.id, (s.ended ? "Read output · " : "Switch to ") + name(s) + " · " + basename(s.folder),
+        () => focus(s), !catalog && i >= 0 && i < 9 ? String(i + 1) : undefined, "session " + s.folder + " " + s.profile);
+    }
+  }
   useEffect(() => {
     // Capture before xterm and WebView accelerators. Never override text
     // selection in form controls, AltGr, IME composition or another dialog.
@@ -264,13 +334,11 @@ export default function Studio({ catalog }: { catalog: boolean }) {
       if (el?.closest("input, select, textarea, [contenteditable]") && !el.closest(".terminal-host")) return;
       const code = e.code;
       let run: (() => void) | undefined;
-      if (code === "KeyK") run = () => help.current?.showModal();
-      if (code === "Space") run = () => {
-        if (!expanded && root.querySelector(".launcher")) return focusLauncher();
-        pendingLauncher.current = true;
-        expand(false);
-        setLaunch(true);
-      };
+      const key = code.replace(/^Key/, "");
+      if (key === keys.guide) run = () => help.current?.showModal();
+      if (key === keys.layouts) run = () => layouts.current?.showModal();
+      if (key === keys.commands) run = showCommands;
+      if (key === keys.launcher) run = showLauncher;
       if (current && !catalog) {
         const panes = root.querySelectorAll<HTMLElement>(".desk-pane");
         const pane = el?.closest(".desk-pane") ?? panes[0];
@@ -280,9 +348,11 @@ export default function Studio({ catalog }: { catalog: boolean }) {
             item.scrollIntoView({ block: "center" });
           }
         };
-        if (code === "KeyF") run = () => { expand(!expanded); enter(pane); };
+        if (key === keys.focus) run = () => { expand(!expanded); enter(pane); };
         if (code === "KeyM" && !el?.closest(".terminal-host")) run = () => enter(pane);
-        if (second && /^Arrow(Left|Right|Up|Down)$/.test(code)) {
+        if (second && key === keys.first) run = () => enter(panes[0]);
+        if (second && key === keys.second) run = () => enter(panes[1]);
+        if (second && settings.arrows && /^Arrow(Left|Right|Up|Down)$/.test(code)) {
           run = () => enter(panes[Number(code === "ArrowRight" || code === "ArrowDown")]);
         }
         if (/^Digit[1-9]$/.test(code)) {
@@ -300,19 +370,10 @@ export default function Studio({ catalog }: { catalog: boolean }) {
   });
   const available = profiles.filter(([, ready]) => ready).length;
   const hidden = sessions.filter(s => catalog || !open.includes(s));
-  return <div ref={desk} className="desk" data-expanded={expanded && !!current && !catalog}>
-    <dialog className="shortcut-guide" ref={help} aria-labelledby="shortcut-title">
-      <div className="desk-tools"><h2 id="shortcut-title">Workspace shortcuts</h2>
-        <button onClick={() => help.current?.close()}>Close</button></div>
-      <p>Hold <kbd>Ctrl</kbd> + <kbd>Shift</kbd> and press</p>
-      <dl>{[
-        ["Space", "Open agent launcher"], ["1–9", "Select session by tab order"],
-        ["← / →", "Focus left or right pane"], ["↑ / ↓", "Focus upper or lower pane"],
-        ["F", "Toggle focus mode"], ["M", "Switch between terminal and controls"],
-        ["K", "Show this guide"],
-      ].map(([keys, description]) => <div key={keys}><dt><kbd>{keys}</kbd></dt><dd>{description}</dd></div>)}</dl>
-      <p className="note">Esc closes this guide. In a terminal, Ctrl+C interrupts the running command.</p>
-    </dialog>
+  return <>{palette(commands)}<div ref={desk} className="desk" data-expanded={expanded && !!current && !catalog}>
+    <Shortcuts dialog={help} settings={settings} edit={edit} />
+    <Layouts dialog={layouts} settings={settings} edit={edit} snapshot={snapshot} sessions={sessions} apply={apply} ready={ready} />
+    {notice && <p role="status">{notice} <button onClick={() => setNotice("")}>Dismiss</button></p>}
     {saveFailed && <p role="alert">Windows couldn’t save this layout. You can find running sessions under Agents.</p>}
     {forgotten && <p role="status">A previous session is no longer available. Launching an agent starts a new process. <button onClick={() => setForgotten(false)}>Dismiss</button></p>}
     <section className="desk-project">
@@ -320,6 +381,7 @@ export default function Studio({ catalog }: { catalog: boolean }) {
       <div><h2>{folder ? basename(folder) : "Choose a project"}</h2>
         <p>{folder || "Start with a local folder. You can change projects at any time."}</p></div>
       <button className={folder ? "" : "start"} disabled={busy} onClick={choose}>Open folder</button>
+      {(!current || catalog) && <button onClick={() => layouts.current?.showModal()}>Layouts</button>}
       {(!current || catalog) && <button onClick={() => help.current?.showModal()}>Shortcuts</button>}
       {current && !catalog && <button className="start" onClick={() => setLaunch(!launch)}>{launch ? "Hide launcher" : "+ New agent"}</button>}
     </section>
@@ -352,7 +414,8 @@ export default function Studio({ catalog }: { catalog: boolean }) {
         {other.length > 0 && <select aria-label="Split with" value={second?.id || ""} onChange={e => update({ split: e.target.value })}>
           <option value="">Single pane</option>{other.map(s => <option key={s.id} value={s.id}>Split with {name(s)}</option>)}
         </select>}
-        <button title="Ctrl+Shift+K" onClick={() => help.current?.showModal()}>Shortcuts</button>
+        <button title={"Ctrl+Shift+" + keys.layouts} onClick={() => layouts.current?.showModal()}>Layouts</button>
+        <button title={"Ctrl+Shift+" + keys.guide} onClick={() => help.current?.showModal()}>Shortcuts</button>
         <button aria-expanded={inspect} onClick={() => setInspect(!inspect)}>Changes</button>
         <button aria-pressed={expanded} onClick={() => expand(!expanded)}>{expanded ? "Exit focus" : "Focus mode"}</button>
         <button onClick={() => setRename(current.id)}>Rename</button>
@@ -372,7 +435,12 @@ export default function Studio({ catalog }: { catalog: boolean }) {
       <div className="desk-panes">{[current, second].map(s => s && <Pane key={s.id} session={s} name={name(s)}
         detach={() => update({ tabs: tabs.filter(id => id !== s.id), active: s === current ? second?.id || other[0]?.id || "" : current.id, split: "" })}
         stop={() => perform(() => invoke("agent_stop", { id: s.id }))} />)}</div>
-      <p className="note"><kbd>Ctrl Shift M</kbd> switches between the terminal and controls. Ctrl+Shift+K shows shortcuts. Interrupt sends Ctrl+C. Detach keeps the agent running.</p>
+      <div className="terminal-tips">
+        <span><kbd>Ctrl+Shift+{keys.commands}</kbd> Commands</span>
+        <span><kbd>Ctrl+Shift+M</kbd> Terminal or controls</span>
+        {second && <span><kbd>Ctrl+Shift+{keys.first} / {keys.second}</kbd> Switch panes</span>}
+        <span>Detach keeps the agent running.</span>
+      </div>
     </>}
     {loaded && !unavailable && (catalog || !current || hidden.length > 0) && <section className="desk-list">
       <div className="desk-tools"><h2>{catalog ? "All sessions" : "Other sessions"}</h2>
@@ -383,5 +451,5 @@ export default function Studio({ catalog }: { catalog: boolean }) {
         <button onClick={() => focus(s)}>{s.ended ? "Read output" : "Open session"}</button>
       </div>)}
     </section>}
-  </div>;
+  </div></>;
 }

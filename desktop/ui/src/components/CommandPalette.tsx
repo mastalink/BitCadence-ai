@@ -36,6 +36,7 @@ export function CommandPalette({ commands, searchable = [], onRun, onClose }: Pr
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (event.nativeEvent.isComposing) return;
     const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
     if (step && active) {
       event.preventDefault();
@@ -67,7 +68,7 @@ export function CommandPalette({ commands, searchable = [], onRun, onClose }: Pr
         aria-controls="command-list"
         aria-autocomplete="list"
         aria-activedescendant={active ? `command-${active.id}` : undefined}
-        placeholder="Type a command"
+        placeholder={commands.some(c => c.action.type === "workspace") ? "Find a session, command or job" : "Type a command"}
         value={query}
         onChange={(event) => {
           setQuery(event.target.value);
@@ -85,11 +86,13 @@ export function CommandPalette({ commands, searchable = [], onRun, onClose }: Pr
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => run(command)}
           >
-            {command.label}
+            <span>{command.label}</span>{command.hint && <kbd>{command.hint}</kbd>}
           </li>
         ))}
       </ul>
-      <p className="note" role="status">{matches.length ? "" : "No matching command."}</p>
+      {matches.length ? <div className="palette-hints" aria-hidden="true">
+        <span>↑ ↓ Navigate</span><span>Enter Select</span><span>Esc Close</span>
+      </div> : <p className="note" role="status">No matching command.</p>}
     </dialog>
   );
 }

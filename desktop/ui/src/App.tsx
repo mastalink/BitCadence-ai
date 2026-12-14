@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
-import { commandsFor, jobCommands, type Action } from "./commands";
+import { commandsFor, jobCommands, type Action, type Command } from "./commands";
 import { DesktopNav } from "./components/DesktopNav";
 import { Brand } from "./components/Brand";
 import { CommandPalette } from "./components/CommandPalette";
@@ -140,7 +140,7 @@ type AppProps = {
   transport: Transport;
   session?: WebSession;
   /** The desktop's terminal screen. The web build passes none. */
-  studio?: ComponentType<{ catalog: boolean }>;
+  studio?: ComponentType<{ catalog: boolean; showCommands: () => void; palette: (commands: Command[]) => React.ReactNode }>;
   cockpit?: ComponentType;
 };
 
@@ -216,7 +216,8 @@ export function App({ transport, session, cockpit: CockpitScreen, studio: Studio
     const onKey = (event: KeyboardEvent) => {
       // Keys typed into a terminal belong to the program in it.
       if (event.target instanceof Element && event.target.closest(".terminal-host")) return;
-      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k" && !document.querySelector(".shortcut-guide[open]")) {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && !event.isComposing &&
+          event.key.toLowerCase() === "k" && !document.querySelector("dialog[open]:not(.palette)")) {
         event.preventDefault();
         setPanelOpen(false);
         setPaletteOpen((open) => !open);
@@ -236,7 +237,8 @@ export function App({ transport, session, cockpit: CockpitScreen, studio: Studio
   }, [appName, hash, route.page]);
 
   const run = (action: Action) => {
-    if (action.type === "go") go({ page: action.page, jobId: null });
+    if (action.type === "workspace") action.run();
+    else if (action.type === "go") go({ page: action.page, jobId: null });
     else if (action.type === "prefs") changePrefs(action.change);
     else if (action.type === "job") go({ page: "jobs", jobId: action.id });
     else if (action.type === "refresh") {
@@ -246,6 +248,14 @@ export function App({ transport, session, cockpit: CockpitScreen, studio: Studio
     }
     else openPanel();
   };
+  const palette = (extra: Command[]) => paletteOpen && (
+    <CommandPalette
+      commands={[...extra, ...commandsFor(prefs, !web, pages)]}
+      searchable={jobCommands(data.jobs)}
+      onRun={run}
+      onClose={() => setPaletteOpen(false)}
+    />
+  );
   const screen = { board, transport, tone: prefs.tone };
   const reports = workspace && { workspace, transport, tone: prefs.tone };
 
@@ -312,7 +322,7 @@ export function App({ transport, session, cockpit: CockpitScreen, studio: Studio
         )}
         {local && Studio ? (
           <Suspense fallback={<p className="note">Finding local sessions…</p>}>
-            <Studio catalog={route.page === "agents"} />
+            <Studio catalog={route.page === "agents"} palette={palette} showCommands={() => setPaletteOpen(true)} />
           </Suspense>
         ) : route.page === "connections" && Studio ? (
           <section className="card">
@@ -392,14 +402,7 @@ export function App({ transport, session, cockpit: CockpitScreen, studio: Studio
         )}
       </main>
       {panelOpen && <Notifications notices={notices} onClear={() => setNotices([])} onClose={closePanel} />}
-      {paletteOpen && (
-        <CommandPalette
-          commands={commandsFor(prefs, !web, pages)}
-          searchable={jobCommands(data.jobs)}
-          onRun={run}
-          onClose={() => setPaletteOpen(false)}
-        />
-      )}
+      {!(local && Studio) && palette([])}
     </div>
   );
 }
