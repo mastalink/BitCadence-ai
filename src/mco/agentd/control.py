@@ -82,24 +82,10 @@ def version_document() -> dict[str, object]:
     }
 
 
-def create_control_app(
-    supervisor: Supervisor,
-    manager: FleetConfigManager,
-    watcher: FleetWatcher,
-    logs: LogAggregator,
-    *,
-    token_provider: Callable[[], str] | None = None,
-    log_token_provider: Callable[[], str] | None = None,
-    token_store: AgentdTokenStore | None = None,
-    gateway_reachable: Callable[[], bool] | None = None,
-    mutation: Callable[[], AbstractContextManager[None]] = nullcontext,
-) -> FastAPI:
-    """Create the v1 transport; all behavior stays in injected collaborators."""
-    token_store = token_store or AgentdTokenStore()
-    token_provider = token_provider or token_store.control_token
-    log_token_provider = log_token_provider or token_store.logs_token
-    gateway_reachable = gateway_reachable or (lambda: False)
-
+def install_auth(
+    app: FastAPI, token_provider: Callable[[], str], log_token_provider: Callable[[], str]
+) -> tuple[list[Any], list[Any]]:
+    """Share request authentication without registering supervisor mutation routes."""
     challenges: dict[str, float] = {}
     challenge_lock = Lock()
 
@@ -151,8 +137,6 @@ def create_control_app(
     def require_log_token(request: Request, authorization: str | None = Header(default=None)) -> None:
         _require(request, log_token_provider(), authorization)
 
-    app = FastAPI(title="BitCadence agentd control API", version="1")
-    app.state.agentd_supervisor = supervisor
     protected = [Depends(require_control_token)]
     log_protected = [Depends(require_log_token)]
 
@@ -165,6 +149,31 @@ def create_control_app(
             challenges[challenge] = monotonic() + 30.0
         response.headers["Cache-Control"] = "no-store"
         return {"challenge": challenge}
+
+    return protected, log_protected
+
+
+def create_control_app(
+    supervisor: Supervisor,
+    manager: FleetConfigManager,
+    watcher: FleetWatcher,
+    logs: LogAggregator,
+    *,
+    token_provider: Callable[[], str] | None = None,
+    log_token_provider: Callable[[], str] | None = None,
+    token_store: AgentdTokenStore | None = None,
+    gateway_reachable: Callable[[], bool] | None = None,
+    mutation: Callable[[], AbstractContextManager[None]] = nullcontext,
+) -> FastAPI:
+    """Create the v1 transport; all behavior stays in injected collaborators."""
+    token_store = token_store or AgentdTokenStore()
+    token_provider = token_provider or token_store.control_token
+    log_token_provider = log_token_provider or token_store.logs_token
+    gateway_reachable = gateway_reachable or (lambda: False)
+
+    app = FastAPI(title="BitCadence agentd control API", version="1")
+    app.state.agentd_supervisor = supervisor
+    protected, log_protected = install_auth(app, token_provider, log_token_provider)
 
     def daemon_document() -> dict[str, object]:
         document: dict[str, object] = {

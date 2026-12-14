@@ -131,6 +131,14 @@ The gateway bridge accepts only these, and nothing that writes:
 
 Responses are size-bounded, projected to a fixed set of fields with gateway tokens removed (`crates/bcd-gateway/src/project.rs`), and only then handed to the webview. The socket follows the gateway's existing per-identity routing. Each activity read checks the credential store and reconnects if the active credential changed. The webview receives an activity or idle value and never receives raw messages.
 
+## Existing Windows workers
+
+When Windows Task Scheduler already runs the gateway and workers, use the read-only runtime with the desktop user's account. Enroll against the existing gateway first. From an environment containing this package and its runtime dependencies, run `pythonw.exe -m mco.runtime.observe` at logon. Use a single instance with no execution time limit. Do not start the full supervisor alongside it.
+
+The observer binds the user's loopback control port and publishes a heartbeat with state `observing`. It reads the fleet file and matches local Python wakers by Windows user, role and instance. The worker table shows the interpreter PID rather than the virtual environment launcher. Duplicate independent matches show as unknown. Restarts count observed process changes since this observer started. An externally launched process can appear even if its fleet entry is off. Online board presence alone does not prove that a worker can take jobs.
+
+Check **Connections** for read-only board access and **Machine** for process IDs and board presence. Preview 4 labels observer mode **Another runtime is in charge**. Stop and maintenance controls are disabled. The observer has no routes to modify the fleet, run plugins or start or stop processes. To switch to a managed runtime, disable and stop only the observer task first. Stopping the observer leaves the external workers running.
+
 ## Machine
 
 Machine compares supervised processes with the enrolled gateway's effective board presence. Runtime controls require a Windows confirmation dialog and an authenticated runtime check before and after confirmation. When the runtime goes offline, a terminal state from the local heartbeat can still be shown.
