@@ -18,7 +18,7 @@ mod machine;
 mod owner;
 mod plugins;
 use machine::Route;
-pub use machine::{Action, LogEntry, Worker};
+pub use machine::{Action, LogEntry, ProcessState, Worker};
 pub use owner::{check_parameters, OwnerKey, OwnerSetup, SignedGrant};
 pub use plugins::{
     is_fingerprint, is_name, ActionResult, ActionSpec, FileDiff, Identity, Parameter,

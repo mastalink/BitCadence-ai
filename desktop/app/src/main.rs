@@ -36,6 +36,7 @@ mod inventory;
 mod machine;
 mod plugins;
 mod shell;
+mod worker_setup;
 
 use std::{
     io::{self, Write},
@@ -55,6 +56,7 @@ struct NativeClients {
     runtime: Result<RuntimeClient, RuntimeError>,
     machine_control: Mutex<()>,
     job_action: Mutex<()>,
+    worker_setup: Mutex<()>,
 }
 
 #[tauri::command]
@@ -346,6 +348,7 @@ fn main() {
                 runtime,
                 machine_control: Mutex::default(),
                 job_action: Mutex::default(),
+                worker_setup: Mutex::default(),
             });
             if self_test {
                 let handle = app.handle().clone();
@@ -368,6 +371,8 @@ fn main() {
             runtime_status,
             machine::machine_overview,
             machine::machine_inventory,
+            worker_setup::worker_setup_plan,
+            worker_setup::worker_setup_apply,
             machine::machine_control,
             gateway_jobs,
             gateway_operator,

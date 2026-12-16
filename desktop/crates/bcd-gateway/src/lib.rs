@@ -143,6 +143,21 @@ pub struct Gateway {
 pub struct AgentPresence {
     pub instance_id: String,
     pub effective_status: Presence,
+    #[serde(default)]
+    pub state: WorkerBoardState,
+}
+
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkerBoardState {
+    Working,
+    Standby,
+    OutOfQuota,
+    Broken,
+    Offline,
+    #[default]
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Deserialize)]

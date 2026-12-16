@@ -7,6 +7,8 @@
     "allow-runtime-status",
     "allow-machine-overview",
     "allow-machine-inventory",
+    "allow-worker-setup-plan",
+    "allow-worker-setup-apply",
     "allow-machine-control",
     "allow-gateway-jobs",
     "allow-gateway-operator",

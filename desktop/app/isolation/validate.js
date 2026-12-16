@@ -77,6 +77,11 @@ window.__TAURI_ISOLATION_HOOK__ = (message) => {
     if (payload == null || (isRecord && Object.keys(payload).length === 0)) {
       return message;
     }
+  } else if (cmd === "worker_setup_plan" && only("id") && text(payload.id, name)) {
+    return message;
+  } else if (cmd === "worker_setup_apply" && exactly("id", "action") &&
+      text(payload.id, name) && ["setup", "repair", "recover"].includes(payload.action)) {
+    return message;
   } else if (cmd === "gateway_job" && only("jobId") && text(payload.jobId, jobId)) {
     return message;
   } else if (cmd === "gateway_job_action" && only("action")) {

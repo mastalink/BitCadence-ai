@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { healthOf, needsPerson } from "../health";
 import {
-  controlRuntime, readInventory, readOverview, valueOf,
-  type Control, type Inventory, type Overview, type Quota, type Worker,
+  applyWorkerTask, controlRuntime, readInventory, readOverview, readWorkerTask, valueOf,
+  type Control, type Inventory, type Overview, type Quota, type Worker, type WorkerTaskAction, type WorkerTaskPlan,
 } from "../machine";
 import { mergeTerminalReadings } from "../core/promptUsage";
 import { desktop } from "../native";
@@ -23,13 +23,18 @@ const localTime = (seconds: number) => new Date(seconds * 1000).toLocaleString(u
   month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
 });
 
+function quotaFresh(q: Quota | undefined, now: number) {
+  return Boolean(q && !q.unavailable && q.checked && q.checked <= now + 120
+    && now - q.checked <= (q.remote ? 4500 : 1800));
+}
+
 export function quotaState(q: Quota | undefined, now: number) {
-  if (!q || q.unavailable || !q.checked || now - q.checked > (q.remote ? 4500 : 1800)) return "Awaiting fresh data";
+  if (!q || !quotaFresh(q, now)) return "Awaiting fresh data";
   const limits = [q.weekly, q.five_hour];
   if (limits.some(l => l?.reported)) return "Provider reading";
   if (limits.some(l => l?.remaining === 0 && l.reset && l.reset > now)) return "Waiting for reset";
   if (limits.some(l => l?.remaining === 0)) return "Awaiting quota confirmation";
-  return limits.some(Boolean) ? "Quota available" : "Awaiting fresh data";
+  return limits.some(Boolean) ? "Quota available" : "No limits reported";
 }
 
 const groups = [
@@ -39,7 +44,7 @@ const groups = [
   ["Studio 7", "agy-studio-7", ["agy-studio-7"]],
   ["Studio 8", "agy-studio-8", ["agy-studio-8"]],
   ["Codex shared", "codex", ["codex-beast", "chief-beast", "reviewer-beast"]],
-  ["Claude Code shared", "claude", ["claude-beast", "claude-code", "claude-light", "claude-cio", "claude-desktop"]],
+  ["Claude Code shared", "claude", ["claude-beast", "claude-code", "claude-light", "claude-cio"]],
   ["Codex Mac", "codex-mac", ["codex-mac"]],
   ["Antigravity Mac", "antigravity-mac", ["antigravity-mac"]],
   ["Via retrieval", "via-retrieval-beast", ["via-retrieval-beast"]],
@@ -76,7 +81,9 @@ function WorkerQuotas({ overview }: { overview: Overview | null }) {
               <div><small>Next release</small>{q?.next_permit ? localTime(q.next_permit) : q?.total != null ? "No cooldown" : "Unknown"}</div>
           </li>;
         }
-        const state = quotaState(q, Date.now() / 1000);
+        const now = Date.now() / 1000;
+        const fresh = quotaFresh(q, now);
+        const state = quotaState(q, now);
         return <li key={key} className="meter-row">
           <div><h3>{title}</h3><small>{members.join(", ")}</small>
             <div>{state}</div>
@@ -84,20 +91,56 @@ function WorkerQuotas({ overview }: { overview: Overview | null }) {
           </div>
           {(["weekly", "five_hour"] as const).map(window => {
             const limit = q?.[window];
+            const current = fresh && (!limit?.reset || limit.reset > now);
             return <div key={window}><small>{window === "weekly" ? "Weekly" : "Five hours"}</small>
               {limit ? <>
-                <div><strong>{limit.remaining}% {limit.reported ? "reported" : "left"}</strong></div>
-                {limit.reported ? null : <meter aria-label={title + " " + window + " remaining"} min={0} max={100} value={limit.remaining} />}
-                <small>{limit.reset ? "Resets " + localTime(limit.reset) : "No reset reported"}</small>
+                <div><strong>{limit.remaining}% {current && !limit.reported ? "left" : "last reported"}</strong></div>
+                {limit.reported || !current ? null : <meter aria-label={title + " " + window + " remaining"} min={0} max={100} value={limit.remaining} />}
+                <small>{limit.reset ? (fresh && limit.reset > now ? "Resets " : "Reported reset ") + localTime(limit.reset) : "No reset reported"}</small>
               </> : <div>{q?.checked ? "No limit reported" : "Unavailable"}</div>}
             </div>;
           })}
         </li>;
       })}
-      {others.map(id => <li key={id}><strong>{id}</strong> &middot; {id === "opencode-beast" ? "Local model, no provider reset" :
-        "No quota or reset supplied by this worker"}</li>)}
+      {others.map(id => <li key={id}><strong>{id}</strong> &middot; {overview.board_states?.[id] === "broken" ? "Worker needs attention. " :
+        overview.board_states?.[id] === "out_of_quota" ? "Worker reported a quota limit. " : ""}
+        {id === "opencode-beast" ? "Local model, no provider reset" : "No quota or reset supplied by this worker"}</li>)}
     </ul>
   </section>;
+}
+
+const taskLabels = { setup: "Set up sign-in task", repair: "Repair task settings", recover: "Start worker" };
+
+function WorkerSetup({ id }: { id: string }) {
+  const [plan, setPlan] = useState<WorkerTaskPlan | null>(null);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  async function inspect(action?: WorkerTaskAction) {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setMessage("");
+    try {
+      setPlan(action ? await applyWorkerTask(id, action) : await readWorkerTask(id));
+    } catch (error) {
+      setPlan(null);
+      setMessage(typeof error === "string" ? error : "Worker setup is unavailable.");
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+  return <div className="row">
+    <button className="button" type="button" disabled={busy} onClick={() => void inspect()}>Check setup and recovery</button>
+    {busy && <span role="status">Checking {id}…</span>}
+    {message && <p role="status">{message}</p>}
+    {plan && <>
+      <p role="status">{plan.message}</p>
+      {plan.actions.map(action => <button key={action} type="button" className="button" disabled={busy}
+        onClick={() => void inspect(action)}>{taskLabels[action]}</button>)}
+    </>}
+  </div>;
 }
 
 function Workers({ overview }: { overview: Overview | null }) {
@@ -129,6 +172,10 @@ function Workers({ overview }: { overview: Overview | null }) {
                 {worker.last_exit !== null && <div><dt>Last exit code</dt><dd>{worker.last_exit}</dd></div>}
               </dl>
               {worker.divergence && <p><strong>{detail(worker)}</strong></p>}
+              {worker.instance && overview?.board_states?.[worker.instance] === "out_of_quota" && <p>Worker reported a quota limit.</p>}
+              {worker.instance && overview?.board_states?.[worker.instance] === "broken" && <p>Worker needs attention.</p>}
+              {worker.instance && worker.role !== "runtime" && <WorkerSetup id={worker.instance} />}
+
             </li>
           ))}
         </ul>

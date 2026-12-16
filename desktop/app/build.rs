@@ -5,6 +5,8 @@ fn main() {
             "runtime_status",
             "machine_overview",
             "machine_inventory",
+            "worker_setup_plan",
+            "worker_setup_apply",
             "machine_control",
             "gateway_jobs",
             "gateway_operator",

@@ -1,5 +1,9 @@
 # Machine
 
+Use **Check setup and recovery** to inspect a local enrolled worker. A stopped worker may offer sign-in task setup, targeted restart policy repair, or a background start. Windows confirms the requested change. Machine shows whether a start was handed to Windows and whether the worker has returned to the board.
+
+Quota rows distinguish current readings, last reported values, and providers that supply no reset. Opening a Gemini quota tab refreshes it inside the app. Machine retains the latest successful Gemini reading across restarts.
+
 **One next action:** read runtime state. Use **Stop runtime** or **Enter maintenance** only when you mean to halt work, then confirm the Windows dialog.
 
 Desktop only. Web shows “Open BitCadence Desktop to see this machine.” Hash `#/machine`.

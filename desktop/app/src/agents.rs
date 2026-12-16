@@ -154,6 +154,7 @@ impl Session {
     fn drain(&self) {
         if self.info.profile.starts_with("Gemini ") {
             let lines = capture_meter(&self.pty);
+            crate::machine::cache_gemini_meter(&self.info.profile, &lines);
             let mut buffer = self.output.lock().unwrap();
             buffer.push(lines.into_bytes());
             buffer.ended = true;
@@ -488,6 +489,7 @@ pub async fn agent_meter(
         "Gemini Beast" => 0,
         name => name[14..].parse::<u8>().map_err(|_| "Unknown meter")?,
     };
+    let profile = tab.profile.clone();
     check_runtime(&clients).await?;
     // Limit concurrency per profile even if the view is detached and remounted.
     static BUSY: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -504,7 +506,9 @@ pub async fn agent_meter(
             .join("agy/bin");
             let pty =
                 Pty::gemini_usage(&folder, slot).map_err(|_| "Meter unavailable".to_string())?;
-            Ok(capture_meter(&pty))
+            let lines = capture_meter(&pty);
+            crate::machine::cache_gemini_meter(&profile, &lines);
+            Ok(lines)
         })();
         BUSY.fetch_and(!bit, Ordering::Release);
         result

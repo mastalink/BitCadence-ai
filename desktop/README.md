@@ -148,7 +148,11 @@ When Windows Task Scheduler already runs the gateway and workers, use the read-o
 
 The observer binds the user's loopback control port and publishes a heartbeat with state `observing`. It reads the fleet file and matches local Python wakers by Windows user, role and instance. The worker table shows the interpreter PID rather than the virtual environment launcher. Duplicate independent matches show as unknown. Restarts count observed process changes since this observer started. An externally launched process can appear even if its fleet entry is off. Online board presence alone does not prove that a worker can take jobs.
 
-Check **Connections** for read-only board access and **Machine** for process IDs and board presence. Preview 4 labels observer mode **Another runtime is in charge**. Stop and maintenance controls are disabled. The observer has no routes to modify the fleet, run plugins or start or stop processes. To switch to a managed runtime, disable and stop only the observer task first. Stopping the observer leaves the external workers running.
+Check **Connections** for read-only board access and **Machine** for process IDs and board presence. Preview 4 labels observer mode **Another runtime is in charge**. Stop and maintenance controls are disabled. The observer exposes read-only runtime data. From **Machine**, use **Check setup and recovery** on a
+local enrolled waker. The desktop can register a hidden Windows sign-in task for an existing trusted
+profile, repair a stopped task's restart policy, or start a ready task. It checks the gateway and
+runtime again after the Windows confirmation. Running and disabled tasks, active leases, remote workers,
+and launchers with different owners are excluded. This does not add provider accounts or rotate credentials. To switch to a managed runtime, disable and stop only the observer task first. Stopping the observer leaves the external workers running.
 
 ## Machine
 

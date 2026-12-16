@@ -133,7 +133,7 @@ function Pane({ session, name, detach, stop }: {
           if (session.profile.startsWith("Gemini ")) {
             watcher = watchMeter(() => invoke<string>("agent_meter", { id }), value => {
               const sample = observe(value.split(/\r?\n/), true);
-              setStale(!sample);
+              setStale(!sample && !value.split(/\r?\n/).some(line => line.trimEnd().endsWith("disabled")));
               if (sample) {
                 setMeter(sample);
                 term.write(value);

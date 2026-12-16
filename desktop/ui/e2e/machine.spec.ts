@@ -39,7 +39,7 @@ async function open(page: Page, hash = "", mock: Mock = {}) {
     document.addEventListener("securitypolicyviolation", (event) => win.violations.push(event.violatedDirective));
     win.isTauri = true;
     win.__TAURI_INTERNALS__ = {
-      invoke: async (cmd: string, args: { action?: string }) => {
+      invoke: async (cmd: string, args: { action?: string; id?: string }) => {
         win.calls.push([cmd, args]);
         if (cmd === "runtime_status") {
           if (!win.runtime) throw "offline";
@@ -60,6 +60,15 @@ async function open(page: Page, hash = "", mock: Mock = {}) {
             board_error: null,
             logs: { Ok: [{ timestamp: "2026-11-29T12:00:00Z", event: "Standard error [redacted]" }] },
           };
+        }
+        if (cmd === "worker_setup_plan") {
+          if (args.id === "primary-worker") {
+            return { state: "held", message: "The current launcher owns this worker.", actions: [] };
+          }
+          return { state: "ready", message: "The worker task is ready.", actions: ["recover"] };
+        }
+        if (cmd === "worker_setup_apply") {
+          return { state: "starting", message: "Windows accepted the start request.", actions: [] };
         }
         if (cmd === "machine_inventory") {
           return {
@@ -174,4 +183,18 @@ test("Machine disables controls when the running runtime disappears between poll
   await expect(stop).toBeDisabled();
   await expect(page.getByRole("button", { name: "Enter maintenance" })).toBeDisabled();
   expect((await calls(page)).some(([cmd]) => cmd === "machine_control")).toBe(false);
+});
+
+test("worker checks protect a running worker and target an idle worker by ID", async ({ page }) => {
+  await open(page, "#/machine", { runtime: { state: "observing", stop_active: false, maintenance: false } });
+  const primary = page.locator("li").filter({ has: page.getByRole("heading", { name: "primary-worker", exact: true }) });
+  const secondary = page.locator("li").filter({ has: page.getByRole("heading", { name: "secondary-worker", exact: true }) });
+  await primary.getByRole("button", { name: "Check setup and recovery" }).click();
+  await expect(primary.getByText("The current launcher owns this worker.")).toBeVisible();
+  await expect(primary.getByRole("button", { name: "Start worker" })).toHaveCount(0);
+  await secondary.getByRole("button", { name: "Check setup and recovery" }).click();
+  await secondary.getByRole("button", { name: "Start worker" }).click();
+  await expect(secondary.getByText("Windows accepted the start request.")).toBeVisible();
+  expect((await calls(page)).filter(([cmd]) => cmd === "worker_setup_apply"))
+    .toEqual([["worker_setup_apply", { id: "secondary-worker", action: "recover" }]]);
 });

@@ -28,6 +28,7 @@ export type Quota = {
 };
 export type Overview = {
   board_workers?: string[];
+  board_states?: Record<string, "working" | "standby" | "out_of_quota" | "broken" | "offline" | "unknown">;
   quotas?: Record<string, Quota>;
   runtime: Result<RuntimeStatus>;
   last_terminal_state: "stopped" | "crashed" | null;
@@ -54,3 +55,14 @@ export type Control = "stop" | "enter_maintenance" | "leave_maintenance";
 export const readOverview = () => invoke<Overview>("machine_overview");
 export const readInventory = () => invoke<Inventory>("machine_inventory");
 export const controlRuntime = (action: Control) => invoke<"applied" | "cancelled">("machine_control", { action });
+
+export type WorkerTaskAction = "setup" | "repair" | "recover";
+export type WorkerTaskPlan = {
+  task: string;
+  state: string;
+  message: string;
+  actions: WorkerTaskAction[];
+};
+export const readWorkerTask = (id: string) => invoke<WorkerTaskPlan>("worker_setup_plan", { id });
+export const applyWorkerTask = (id: string, action: WorkerTaskAction) =>
+  invoke<WorkerTaskPlan>("worker_setup_apply", { id, action });

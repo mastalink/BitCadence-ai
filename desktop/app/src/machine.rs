@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use bcd_gateway::{AgentPresence, GatewayError, Presence};
+use bcd_gateway::{AgentPresence, GatewayError, Presence, WorkerBoardState};
 use bcd_runtime_client::{Action, LogEntry, RuntimeError, RuntimeState, RuntimeStatus, Worker};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
@@ -114,22 +114,107 @@ fn worker_quotas() -> HashMap<String, Quota> {
         "codex",
         "claude",
         "grok",
+        "codex-mac",
+        "antigravity-mac",
     ]
     .into_iter()
     .filter_map(|id| {
-        let path = root.join(format!("{id}.json"));
-        if std::fs::metadata(&path).ok()?.len() > 4096 {
-            return None;
+        let mut quota = [root.clone(), root.with_file_name("overture-quota")]
+            .into_iter()
+            .filter_map(|dir| {
+                let path = dir.join(format!("{id}.json"));
+                let metadata = std::fs::metadata(&path).ok()?;
+                if !metadata.is_file() || metadata.len() > 4096 {
+                    return None;
+                }
+                serde_json::from_slice::<Quota>(&std::fs::read(path).ok()?).ok()
+            })
+            .max_by_key(|q| q.checked)?;
+        if id.ends_with("-mac") {
+            quota.remote = true;
         }
-        let quota: Quota = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+        quota.weekly = quota.weekly.filter(|limit| limit.remaining <= 100);
+        quota.five_hour = quota.five_hour.filter(|limit| limit.remaining <= 100);
         Some((id.to_owned(), quota))
     })
     .collect()
 }
 
+// Only the native, fixed Gemini quota reader can write these counters.
+pub(crate) fn cache_gemini_meter(profile: &str, text: &str) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use time::{format_description::well_known::Rfc3339, OffsetDateTime};
+    let id = match profile {
+        "Gemini Beast" => "antigravity-beast",
+        "Gemini Studio 5" => "agy-studio-5",
+        "Gemini Studio 6" => "agy-studio-6",
+        "Gemini Studio 7" => "agy-studio-7",
+        "Gemini Studio 8" => "agy-studio-8",
+        _ => return,
+    };
+    let Some(home) = std::env::var_os("USERPROFILE") else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(home)
+        .join(".mco")
+        .join("overture-quota");
+    let read = |label: &str| {
+        let (_, rest) = text.lines().find_map(|line| line.split_once(label))?;
+        let mut fields = rest.split_whitespace();
+        let remaining = fields
+            .next()?
+            .strip_suffix('%')?
+            .parse::<u8>()
+            .ok()
+            .filter(|v| *v <= 100)?;
+        let reset = fields
+            .next()
+            .and_then(|raw| OffsetDateTime::parse(raw, &Rfc3339).ok())
+            .and_then(|at| u64::try_from(at.unix_timestamp()).ok());
+        Some(Limit {
+            remaining,
+            reset,
+            reported: false,
+        })
+    };
+    let weekly = read("Weekly Limit Remaining");
+    let five_hour = read("Five Hour Limit Remaining");
+    if weekly.is_none()
+        && five_hour.is_none()
+        && !text
+            .lines()
+            .any(|line| line.trim_end().ends_with("disabled"))
+    {
+        return;
+    }
+    let checked = u64::try_from(OffsetDateTime::now_utc().unix_timestamp()).unwrap_or_default();
+    let value = Quota {
+        checked,
+        weekly,
+        five_hour,
+        ..Quota::default()
+    };
+    let Ok(bytes) = serde_json::to_vec(&value) else {
+        return;
+    };
+    if std::fs::create_dir_all(&dir).is_ok() {
+        static NEXT_SAMPLE: AtomicU64 = AtomicU64::new(0);
+        let tmp = dir.join(format!(
+            ".{}-{}.tmp",
+            std::process::id(),
+            NEXT_SAMPLE.fetch_add(1, Ordering::Relaxed)
+        ));
+        if std::fs::write(&tmp, bytes).is_ok() {
+            let _ = std::fs::rename(&tmp, dir.join(format!("{id}.json")));
+        }
+        let _ = std::fs::remove_file(&tmp);
+    }
+}
+
 #[derive(Serialize)]
 pub struct Overview {
     board_workers: Vec<String>,
+    board_states: HashMap<String, WorkerBoardState>,
     quotas: HashMap<String, Quota>,
     runtime: Result<RuntimeStatus, RuntimeError>,
     last_terminal_state: Option<RuntimeState>,
@@ -160,6 +245,13 @@ pub async fn machine_overview(clients: State<'_, NativeClients>) -> Result<Overv
         .is_err()
         .then(|| client.last_terminal_state())
         .flatten();
+    let board_states = board
+        .as_ref()
+        .ok()
+        .into_iter()
+        .flatten()
+        .map(|agent| (agent.instance_id.clone(), agent.state))
+        .collect();
     let (board, board_error) = match board {
         Ok(agents) => (
             Some(
@@ -180,9 +272,17 @@ pub async fn machine_overview(clients: State<'_, NativeClients>) -> Result<Overv
         .collect::<Vec<_>>();
     board_workers.sort();
     let mut quotas = worker_quotas();
-    quotas.extend(provider_readings::read().await);
+    for (id, reading) in provider_readings::read().await {
+        if quotas
+            .get(&id)
+            .is_none_or(|cached| cached.checked <= reading.checked)
+        {
+            quotas.insert(id, reading);
+        }
+    }
     Ok(Overview {
         board_workers,
+        board_states,
         quotas,
         runtime,
         last_terminal_state,
