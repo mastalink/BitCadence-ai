@@ -90,30 +90,43 @@ impl Gateway {
 
     pub async fn job(&self, id: &str) -> Result<Job, GatewayError> {
         let board = credentials::read()?;
+        self.job_with(&board, &board, id).await
+    }
+
+    async fn job_with(
+        &self,
+        board: &credentials::Credential,
+        reader: &credentials::Credential,
+        id: &str,
+    ) -> Result<Job, GatewayError> {
         if !is_uuid(id) {
             return Err(GatewayError::Denied);
         }
         if let Ok(row) = self
-            .get::<Value>(&board, &format!("{JOBS}/{id}"), &[])
+            .get::<Value>(reader, &format!("{JOBS}/{id}"), &[])
             .await
         {
             if row["archived"].as_bool() == Some(true) {
                 return Err(GatewayError::JobChanged);
             }
             return Ok(Scrub {
-                secret: &board.token,
+                secret: &reader.token,
             }
             .job(&row));
         }
-        // The gateway may allow the board view while limiting full records to
-        // creators and workers. Use the same read surface the owner is seeing.
-        if let Ok(pending) = self.approvals_with(&board).await {
-            if let Some(job) = pending.jobs.into_iter().find(|job| job.id == id) {
-                return Ok(job);
-            }
-        }
-        self.jobs_with(&board)
+        // Full records can be restricted to creators and workers. Check the
+        // authenticated board first and the separate approval queue for older requests.
+        if let Some(job) = self
+            .jobs_with(board)
             .await?
+            .into_iter()
+            .find(|job| job.id == id)
+        {
+            return Ok(job);
+        }
+        self.approvals_with(board)
+            .await?
+            .jobs
             .into_iter()
             .find(|job| job.id == id)
             .ok_or(GatewayError::JobChanged)
@@ -166,7 +179,7 @@ impl Gateway {
             });
         }
         let id = action.id().to_owned();
-        let job = self.job(&id).await?;
+        let job = self.job_with(&board, &operator, &id).await?;
         let status = job.status.as_str();
         let (verb, payload, details) = match action {
             JobAction::Approve { .. } if status == "needs_approval" => {
@@ -233,8 +246,14 @@ impl Gateway {
         &self,
         prepared: PreparedJobAction,
     ) -> Result<JobActionReceipt, GatewayError> {
+        let board = credentials::read()?;
+        if credentials::operator(&board)? != prepared.operator {
+            return Err(GatewayError::OperatorRequired);
+        }
         if let Some(expected) = prepared.expected {
-            let current = self.job(&expected.id).await?;
+            let current = self
+                .job_with(&board, &prepared.operator, &expected.id)
+                .await?;
             if current.status != expected.status
                 || current.updated_at != expected.updated_at
                 || current.title != expected.title
@@ -244,10 +263,6 @@ impl Gateway {
             {
                 return Err(GatewayError::JobChanged);
             }
-        }
-        let board = credentials::read()?;
-        if credentials::operator(&board)? != prepared.operator {
-            return Err(GatewayError::OperatorRequired);
         }
         let url = endpoint(&prepared.operator.origin, "POST", &prepared.path)?;
         let mut response = self
