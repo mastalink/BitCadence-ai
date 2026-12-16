@@ -56,6 +56,7 @@ pub enum GatewayError {
     Unavailable,
     Rejected,
     InvalidResponse,
+    NotFound,
     OperatorRequired,
     JobChanged,
     ActionCancelled,
@@ -234,7 +235,19 @@ impl Gateway {
     }
 
     async fn approvals_with(&self, credential: &Credential) -> Result<Approvals, GatewayError> {
-        let view: ApprovalView = self.get(credential, APPROVALS, &[]).await?;
+        let view: ApprovalView = match self.get(credential, APPROVALS, &[]).await {
+            Ok(view) => view,
+            Err(GatewayError::NotFound) => {
+                // Older gateways lack the separate approval route. They still
+                // include pending decisions in the authenticated jobs list.
+                let mut jobs = self.jobs_with(credential).await?;
+                let truncated = jobs.len() >= JOB_LIMIT.parse::<usize>().unwrap_or(500);
+                jobs.retain(|job| job.status == "needs_approval");
+                jobs.sort_by(|a, b| a.created_at.cmp(&b.created_at).then(a.id.cmp(&b.id)));
+                return Ok(Approvals { jobs, truncated });
+            }
+            Err(error) => return Err(error),
+        };
         let scrub = Scrub {
             secret: &credential.token,
         };
@@ -279,6 +292,7 @@ impl Gateway {
         match response.status().as_u16() {
             200..=299 => {}
             401 | 403 => return Err(GatewayError::Rejected),
+            404 => return Err(GatewayError::NotFound),
             _ => return Err(GatewayError::Unavailable),
         }
         let mut document = Vec::new();

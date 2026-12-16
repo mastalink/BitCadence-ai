@@ -144,6 +144,10 @@ fn projection_matches_the_web_build_and_drops_unlisted_fields() {
 
 /// Serve one HTTP response and return the request line and whether the credential was sent.
 async fn serve_once(listener: TcpListener, status: &str, body: String) -> (String, bool) {
+    serve_response(&listener, status, body).await
+}
+
+async fn serve_response(listener: &TcpListener, status: &str, body: String) -> (String, bool) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     let (mut stream, _) = listener.accept().await.unwrap();
@@ -199,6 +203,44 @@ async fn reads_are_bounded_gets_that_never_return_the_credential() {
     assert!(!rendered.contains("mco_tok_"), "{rendered}");
     assert_eq!(jobs[0].title, "[redacted] and [redacted] here");
     assert_eq!(jobs[0].progress, "");
+}
+
+#[tokio::test]
+async fn older_gateways_can_list_approvals_via_the_authenticated_board() {
+    let (listener, credential) = scoped_gateway().await;
+    let server = tokio::spawn(async move {
+        let (path, auth) = serve_response(&listener, "404 Not Found", "{}".into()).await;
+        assert_eq!(path, "GET /api/jobs/approval-view HTTP/1.1");
+        assert!(auth);
+        let (path, auth) = serve_response(
+            &listener,
+            "200 OK",
+            serde_json::json!([
+                {"id": "later", "status": "needs_approval", "created_at": "2026-12-15"},
+                {"id": "running", "status": "in_progress"},
+                {"id": "earlier", "status": "needs_approval", "created_at": "2026-12-14"},
+            ])
+            .to_string(),
+        )
+        .await;
+        assert_eq!(path, "GET /api/jobs?compact=true&limit=500 HTTP/1.1");
+        assert!(auth);
+    });
+    let queue = Gateway::new()
+        .unwrap()
+        .approvals_with(&credential)
+        .await
+        .unwrap();
+    assert_eq!(
+        queue
+            .jobs
+            .iter()
+            .map(|job| job.id.as_str())
+            .collect::<Vec<_>>(),
+        ["earlier", "later"]
+    );
+    assert!(!queue.truncated);
+    server.await.unwrap();
 }
 
 #[tokio::test]

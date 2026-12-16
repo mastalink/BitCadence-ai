@@ -107,9 +107,10 @@ impl Gateway {
         }
         // The gateway may allow the board view while limiting full records to
         // creators and workers. Use the same read surface the owner is seeing.
-        let pending = self.approvals_with(&board).await?;
-        if let Some(job) = pending.jobs.into_iter().find(|job| job.id == id) {
-            return Ok(job);
+        if let Ok(pending) = self.approvals_with(&board).await {
+            if let Some(job) = pending.jobs.into_iter().find(|job| job.id == id) {
+                return Ok(job);
+            }
         }
         self.jobs_with(&board)
             .await?
