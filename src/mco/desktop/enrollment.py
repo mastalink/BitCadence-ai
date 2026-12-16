@@ -1,4 +1,4 @@
-"""Provision the native desktop's read-only gateway identity."""
+"""Provision the native desktop gateway identities."""
 
 from __future__ import annotations
 
@@ -23,6 +23,9 @@ app = typer.Typer(help="Manage native desktop enrollment.")
 CREDENTIAL_TARGET = "BitCadence Desktop Gateway"
 DESKTOP_ROLE = "desktop"
 DESKTOP_SCOPES = ("jobs:read", "agents:read")
+OPERATOR_TARGET = "BitCadence Desktop Operator"
+OPERATOR_ROLE = "operator"
+OPERATOR_SCOPES = ("jobs:read", "jobs:write", "jobs:approve")
 
 
 def is_windows() -> bool:
@@ -61,13 +64,13 @@ class Credential(ctypes.Structure):
     ]
 
 
-def write_credential(blob: bytes) -> None:
+def write_credential(blob: bytes, target: str = CREDENTIAL_TARGET) -> None:
     """Write the same UTF-8 record the Rust bridge reads via CredReadW."""
     cred_write = ctypes.WinDLL("advapi32", use_last_error=True).CredWriteW
     cred_write.argtypes = (ctypes.POINTER(Credential), wintypes.DWORD)
     cred_write.restype = wintypes.BOOL
     buffer = (ctypes.c_ubyte * len(blob)).from_buffer_copy(blob)
-    credential = Credential(Type=1, TargetName=CREDENTIAL_TARGET, CredentialBlobSize=len(blob),
+    credential = Credential(Type=1, TargetName=target, CredentialBlobSize=len(blob),
                             CredentialBlob=buffer, Persist=2)
     try:
         if not cred_write(ctypes.byref(credential), 0):
@@ -86,6 +89,7 @@ def enroll(
     as_json: bool = typer.Option(False, "--json", help="Emit a credential-free JSON receipt."),
     gateway: str | None = typer.Option(None, "--gateway", help="Gateway origin. Defaults to configured gateway."),
     org: str = typer.Option("default", "--org", help="Configured gateway organization."),
+    operator: bool = typer.Option(False, "--operator", help="Enroll a separate job operator credential."),
 ) -> None:
     """Create a desktop identity and save its credential in Windows Credential Manager."""
     if not as_json:
@@ -101,7 +105,11 @@ def enroll(
         fail("Use an HTTPS gateway origin, or HTTP on loopback.")
     if org not in allowed_orgs():
         fail("Desktop enrollment requires a configured organization.")
-    if DESKTOP_ROLE in get_approver_roles():
+    role = OPERATOR_ROLE if operator else DESKTOP_ROLE
+    approver_roles = get_approver_roles()
+    if operator and role not in approver_roles:
+        fail("The gateway must authorize the operator role for job decisions.")
+    if not operator and role in approver_roles:
         fail("Desktop enrollment requires a non-approver desktop role.")
     try:
         db = get_db_client()
@@ -111,17 +119,22 @@ def enroll(
         fail("Desktop enrollment requires a configured agent registry.")
 
     # Insert a new identity. An existing gateway identity is never overwritten.
-    name = "desktop-" + secrets.token_hex(12)
+    name = ("desktop-operator-" if operator else "desktop-") + secrets.token_hex(12)
     token = "mco_tok_" + secrets.token_hex(24)
     digest = hashlib.sha256(token.encode("ascii")).hexdigest()
-    receipt = {"instance_id": name, "role": DESKTOP_ROLE, "org_id": org, "scopes": list(DESKTOP_SCOPES)}
+    scopes = OPERATOR_SCOPES if operator else DESKTOP_SCOPES
+    receipt = {"instance_id": name, "role": role, "org_id": org, "scopes": list(scopes)}
     try:
         response = db.table("agent_registry").insert(
             {**receipt, "status": "offline", "auth_token_hash": digest}
         ).execute()
         if not response.data:
             raise RuntimeError("No registry row returned")
-        write_credential(json.dumps({"origin": origin, "token": token}, separators=(",", ":")).encode("utf-8"))
+        blob = json.dumps({"origin": origin, "token": token}, separators=(",", ":")).encode("utf-8")
+        if operator:
+            write_credential(blob, OPERATOR_TARGET)
+        else:
+            write_credential(blob)
     except Exception:
         # Match the credential hash too so a concurrent credential change stays intact.
         try:

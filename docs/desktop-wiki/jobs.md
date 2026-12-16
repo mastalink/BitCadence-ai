@@ -1,6 +1,6 @@
 # Jobs
 
-**One next action:** search or filter, open one job, read it. On desktop, decide in the web console if a decision is required.
+Use **New job** to enter instructions and choose a worker role or a specific worker ID. Open an existing job for approval, retry, or reassignment when its status permits.
 
 Hash `#/jobs` or `#/jobs/<uuid>`.
 

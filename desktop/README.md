@@ -44,7 +44,7 @@ Use **Focus mode** to reclaim the project header space. Return with **Exit focus
 
 The desktop starts a separate copy of its executable in workspace-host mode on the first confirmed launch. It only manages those interactive sessions. It never adopts existing workers or takes over runtime supervision. A local named pipe checks the executable path and Windows logon of both peers. A private Windows job object contains each process tree. Local manual sessions can run without an enrolled gateway. Connected stop or maintenance state blocks new launches. Runtime stop does not terminate existing interactive sessions. Stop these explicitly before replacing the executable.
 
-The **Connections** page shows runtime and gateway health. **Needs you** links to the existing approval queue. Desktop gateway enrollment remains read-only. Native decisions need a separately scoped identity. The Herdr cockpit remains an independent optional view.
+The **Connections** page shows runtime and gateway health. **Needs you** links to the existing approval queue. Desktop board enrollment remains read-only. Native job operations use a separately scoped operator identity. The Herdr cockpit remains an independent optional view.
 
 ### Workspace checks
 
@@ -117,6 +117,17 @@ bitcadence desktop enroll --json --gateway https://gateway.example > desktop-enr
 ```
 
 Redirect stdout to receive the JSON receipt, which identifies the new desktop agent and its read-only scopes. The CLI saves the gateway origin and token in the Windows generic credential named `BitCadence Desktop Gateway`. Enrollment creates a fresh identity. Keep the receipt so the prior identity can be revoked after re-enrollment or rollback. Desktops enrolled before R1-05 need to re-enroll for the `agents:read` scope used by Machine.
+
+A gateway administrator can enroll the current Windows user for job operations under a separate credential.
+
+```powershell
+bitcadence desktop enroll --operator --json --gateway https://gateway.example > desktop-operator-enrollment.json
+```
+
+Use the same origin and organization as the board enrollment. The operator has only
+job read, write and approval scopes. The app asks for a Windows confirmation for each operation.
+Create assigns a role and optionally one worker ID. Reassignment creates a linked replacement for
+a failed, rejected or cancelled job. Running jobs have no reassignment or retry controls.
 
 The gateway bridge accepts only these, and nothing that writes:
 

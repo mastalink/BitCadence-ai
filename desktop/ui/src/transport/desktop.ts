@@ -1,8 +1,8 @@
 // Native IPC transport. The native bridge holds the credential and chooses the host and path;
-// this side only names one of its typed reads. The desktop identity is read-only, so there is no `decide`.
+// this side only calls typed operations. Native job writes use a separate operator credential.
 // Plugin requests go to the local runtime through the bridge, which confirms owner operations natively.
 import { invoke } from "@tauri-apps/api/core";
-import { GatewayFailure, type FailureKind, type Transport, type Watcher } from "../core/transport";
+import { GatewayFailure, type FailureKind, type JobAction, type Transport, type Watcher } from "../core/transport";
 import type { ActionResult, Outcome, Overview, PluginClient } from "../core/plugins";
 import type { Approvals, Job, JobEvent } from "../core/types";
 import type { Calendar, Helpers, Portfolio, Schedules } from "../core/workspace";
@@ -71,6 +71,23 @@ export const desktopTransport: Transport = {
   // The gateway routes events per identity, so a read-only identity may hear little: keep reading often.
   liveMs: 10_000,
   jobs: () => call<Job[]>("gateway_jobs"),
+  job: (id) => call<Job>("gateway_job", { jobId: id }),
+  operatorReady: () => call<boolean>("gateway_operator"),
+  desktopAction: async (action: JobAction) => {
+    try {
+      return await invoke<{ id: string | null }>("gateway_job_action", { action });
+    } catch (reason) {
+      const messages: Record<string, string> = {
+        operator_required: "Enroll an operator for this gateway to manage jobs.",
+        job_changed: "The gateway declined the operation. Refresh and check the current job state.",
+        action_cancelled: "Confirmation declined.",
+        rejected: "The gateway refused the operator credential or scope.",
+        denied: "The requested operation or input is invalid.",
+      };
+      throw new GatewayFailure("denied", typeof reason === "string" && messages[reason]
+        ? messages[reason] : "The gateway did not acknowledge the operation. Check the board before trying again.");
+    }
+  },
   approvals: async () => {
     const view = await call<Approvals>("gateway_approvals");
     if (!Array.isArray(view?.jobs) || typeof view.truncated !== "boolean") throw new GatewayFailure("invalid");

@@ -11,6 +11,14 @@ export class GatewayFailure extends Error {
   }
 }
 
+export type JobTarget = { role: string; worker: string | null };
+
+export type JobAction =
+  | { kind: "create"; id: string; title: string; instructions: string; target: JobTarget; approval: boolean }
+  | { kind: "approve" | "retry"; id: string }
+  | { kind: "reject"; id: string; reason: string }
+  | { kind: "reassign"; id: string; target: JobTarget };
+
 export type Decision = "approve" | "reject" | "retry" | "cancel";
 
 /** `up` and `down` describe the push channel only; reads work without it. `activity` means "read again". */
@@ -29,6 +37,8 @@ export interface Transport {
   jobEvents(id: string): Promise<JobEvent[]>;
   /** Absent when this client may only read. The gateway remains the authority either way. */
   decide?(action: Decision, id: string, reason: string): Promise<void>;
+  operatorReady?(): Promise<boolean>;
+  desktopAction?(action: JobAction): Promise<{ id: string | null }>;
   /** Absent where there is no local runtime to ask. */
   readonly plugins?: PluginClient;
   readonly workspace?: Workspace;

@@ -23,9 +23,8 @@ The bundled app reports **0.1.0** in `desktop/app/tauri.conf.json`. Product docs
 | --- | --- |
 | Authenticode / public-safe installer | Disabled pending signing (G4) |
 | `bundle.active` in tauri.conf | `false` in this tree; installer is a separate NSIS path |
-| Desktop **approve / reject / retry / cancel** of gateway jobs | Not offered. Identity is read-only |
+| Desktop job operations | Create, approve, reject, retry and reassign with an enrolled operator. Cancel remains available in the web console. |
 | Ask and Score Live | Web session only |
-| Job creation | Legacy console (`/console-legacy`) on web |
 | Helper add/repair, schedule edit, Drumline UI, Agent Exchange, Connect an AI | Legacy / web console |
 | Windows notifications | Off until you turn them on in Settings |
 | Deep links | Off until you enable **Open BitCadence links** |

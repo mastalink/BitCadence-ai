@@ -7,6 +7,7 @@ window.__TAURI_ISOLATION_HOOK__ = (message) => {
     "machine_overview",
     "machine_inventory",
     "gateway_jobs",
+    "gateway_operator",
     "gateway_portfolio",
     "gateway_helpers",
     "gateway_schedules",
@@ -75,6 +76,25 @@ window.__TAURI_ISOLATION_HOOK__ = (message) => {
   } else if (noArguments.includes(cmd)) {
     if (payload == null || (isRecord && Object.keys(payload).length === 0)) {
       return message;
+    }
+  } else if (cmd === "gateway_job" && only("jobId") && text(payload.jobId, jobId)) {
+    return message;
+  } else if (cmd === "gateway_job_action" && only("action")) {
+    const action = payload.action;
+    const objectKeys = (obj, ...keys) => obj && typeof obj === "object" && !Array.isArray(obj) &&
+      Object.keys(obj).length === keys.length && keys.every((key) => Object.hasOwn(obj, key));
+    const worker = /^[a-zA-Z0-9_.-]{1,128}$/;
+    const target = (t) => objectKeys(t, "role", "worker") && text(t.role, worker) &&
+      (t.worker === null || text(t.worker, worker));
+    if (action && text(action.id, jobId)) {
+      if (objectKeys(action, "kind", "id") && ["approve", "retry"].includes(action.kind)) return message;
+      if (objectKeys(action, "kind", "id", "reason") && action.kind === "reject" &&
+          typeof action.reason === "string" && action.reason.length <= 500) return message;
+      if (objectKeys(action, "kind", "id", "target") && action.kind === "reassign" &&
+          target(action.target)) return message;
+      if (objectKeys(action, "kind", "id", "title", "instructions", "target", "approval") &&
+          action.kind === "create" && sized(action.title, 240) && sized(action.instructions, 24000) &&
+          target(action.target) && typeof action.approval === "boolean") return message;
     }
   } else if (cmd === "plugin_pause") {
     if (exactly("plugin") && text(payload.plugin, name)) {

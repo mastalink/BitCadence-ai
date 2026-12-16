@@ -56,6 +56,7 @@ export type Mock = {
   loseLaunchReply?: boolean;
   hangFirstRead?: boolean;
   quotaStream?: boolean;
+  operator?: boolean;
   plugins?: Overview;
   pluginError?: string;
   /** The owner answers no in the native dialog. */
@@ -167,6 +168,34 @@ export async function open(page: Page, hash = "", mock: Mock = {}) {
             return "idle";
           }
           if (cmd === "gateway_jobs") return win.board.jobs;
+          if (cmd === "gateway_operator") return mock.operator === true;
+          if (cmd === "gateway_job") return win.board.jobs.find((job) => job.id === args.jobId);
+          if (cmd === "gateway_job_action") {
+            if (!mock.operator) throw "operator_required";
+            if (mock.declined) throw "action_cancelled";
+            const { action } = args as unknown as { action: import("../src/core/transport").JobAction };
+            if (action.kind === "create") {
+              const now = new Date().toISOString();
+              win.board.jobs.unshift({
+                id: action.id, title: action.title, description: action.instructions,
+                status: action.approval ? "needs_approval" : "pending",
+                target_agent_role: action.target.role, target_agent_id: action.target.worker ?? "",
+                source_agent_id: "test-operator", leased_by_instance_id: "", priority: 0,
+                created_at: now, updated_at: now, started_at: "", completed_at: "",
+                approved_by: "", error_message: "", progress: "", progress_at: "", result: "",
+                score_run: "", score_id: "", attempt: 0, workflow: "",
+              });
+              return { id: action.id };
+            }
+            const job = win.board.jobs.find((item) => item.id === action.id);
+            if (!job) throw "job_changed";
+            if (action.kind === "reassign") {
+              job.target_agent_role = action.target.role;
+              job.target_agent_id = action.target.worker ?? "";
+            }
+            job.status = action.kind === "reject" ? "rejected" : "pending";
+            return { id: null };
+          }
           if (cmd === "gateway_approvals") {
             return { jobs: win.board.jobs.filter((job) => job.status === "needs_approval"), truncated: false };
           }

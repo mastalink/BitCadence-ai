@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { DesktopJobForm } from "./DesktopJobActions";
 import { eventLabel } from "../core/activity";
 import { eligible, statusLabel, timeAgo, words } from "../core/jobs";
 import { asFailure } from "../core/board";
@@ -53,7 +54,7 @@ export function JobDetail({ board, transport, tone, jobId }: ScreenProps & { job
 
   const actions = ACTIONS.filter((action) => eligible(action, job));
   const facts: [string, string][] = [
-    ["Assigned to", words(job.target_agent_role)],
+    ["Assigned to", job.target_agent_id || words(job.target_agent_role)],
     ["Updated", timeAgo(job.updated_at || job.created_at)],
     ["Part of", job.workflow || words(job.score_id)],
     ["Approved by", tone === "expert" ? job.approved_by : ""],
@@ -77,7 +78,8 @@ export function JobDetail({ board, transport, tone, jobId }: ScreenProps & { job
       <p className="body">{job.description || "No further instructions were attached."}</p>
       {job.error_message && (<><h3>Problem</h3><p className="body">{job.error_message}</p></>)}
       {job.result && (<><h3>Result</h3><p className="body">{job.result}</p></>)}
-      {actions.length > 0 &&
+      {transport.desktopAction && <DesktopJobForm board={board} transport={transport} job={job} />}
+      {!transport.desktopAction && actions.length > 0 &&
         (transport.decide ? (
           <Decisions key={job.id} board={board} job={job} actions={actions} />
         ) : (

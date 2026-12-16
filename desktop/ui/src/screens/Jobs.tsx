@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { FILTERS, selectJobs, SORTS, type FilterId, type SortId } from "../core/jobs";
 import { JobCard, useBoard, type ScreenProps } from "./shared";
+import { DesktopJobForm } from "./DesktopJobActions";
 
 const KEY = "bitcadence.job_view";
 const PAGE = 50;
@@ -42,6 +43,7 @@ export function Jobs({ board, tone, transport }: ScreenProps) {
   return (
     <>
       {transport.kind === "web" && <p><a className="back" href="/console-legacy">Create a job in the legacy console</a></p>}
+      {transport.desktopAction && <DesktopJobForm board={board} transport={transport} />}
       <div className="toolbar">
         <label className="field">
           Search jobs

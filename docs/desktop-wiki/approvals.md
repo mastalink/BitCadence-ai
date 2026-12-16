@@ -1,6 +1,6 @@
 # Approvals
 
-**One next action:** on desktop, **read** the pinned request. Approve it in `/console` (or ask someone with a deciding identity).
+Read the pinned request. An enrolled desktop operator can approve or reject it here.
 
 Hash `#/approvals` or `#/approvals/<uuid>`. Deep link `bitcadence://approvals/<id>` only **opens** this screen.
 
@@ -15,6 +15,6 @@ Hash `#/approvals` or `#/approvals/<uuid>`. Deep link `bitcadence://approvals/<i
 
 ## Desktop vs web
 
-Desktop lists the queue and job text. It does **not** send approve/reject. Native plugin/runtime confirms are a different path ([Plugins](plugins.md), [Machine](machine.md)).
+Desktop job actions show a Windows confirmation before sending the decision. The gateway checks the operator’s scope and the job’s current status.
 
-If the queue fails: last successful list may still show, with a warning. The gateway re-checks each decision on the web.
+If the queue fails: last successful list may still show, with a warning. The gateway checks each decision independently of the displayed queue.

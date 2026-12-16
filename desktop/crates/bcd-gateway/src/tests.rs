@@ -24,7 +24,7 @@ fn route_gate_rejects_method_path_and_noncanonical_variants() {
         );
     }
     for (method, path) in [
-        ("POST", "/api/jobs"),
+        ("POST", "/api/jobs/"),
         ("POST", "/api/agents"),
         ("POST", "/api/helpers/fix"),
         ("GET", "/api/helpers/"),
@@ -35,7 +35,7 @@ fn route_gate_rejects_method_path_and_noncanonical_variants() {
         ("get", "/api/jobs"),
         ("HEAD", "/api/jobs"),
         ("GET", "/api/jobs/"),
-        ("GET", "/api/jobs/0f8fad5b-d9cb-469f-a165-70867728950e"),
+        ("GET", "/api/jobs/0f8fad5b-d9cb-469f-a165-70867728950e/"),
         (
             "GET",
             "/api/jobs/0F8FAD5B-D9CB-469F-A165-70867728950E/events",
@@ -52,7 +52,7 @@ fn route_gate_rejects_method_path_and_noncanonical_variants() {
         ("GET", "/api/jobs/../events"),
         (
             "POST",
-            "/api/jobs/0f8fad5b-d9cb-469f-a165-70867728950e/approve",
+            "/api/jobs/0f8fad5b-d9cb-469f-a165-70867728950e/cancel",
         ),
         ("GET", "/api/jobs?limit=1"),
         ("GET", "/api/jobs#fragment"),

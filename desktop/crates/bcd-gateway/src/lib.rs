@@ -2,6 +2,7 @@
 #![deny(unsafe_code)]
 
 mod credentials;
+mod job_actions;
 #[cfg(test)]
 mod parser_fuzz;
 mod project;
@@ -24,6 +25,7 @@ use tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream,
 };
 
+pub use job_actions::{JobAction, JobActionReceipt};
 pub use project::{Approvals, Event, Job};
 
 const JOBS: &str = "/api/jobs";
@@ -54,6 +56,9 @@ pub enum GatewayError {
     Unavailable,
     Rejected,
     InvalidResponse,
+    OperatorRequired,
+    JobChanged,
+    ActionCancelled,
 }
 
 #[derive(Debug, Eq, PartialEq, Serialize)]
@@ -77,7 +82,9 @@ fn allowed(method: &str, raw_path: &str) -> bool {
                     | SCHEDULES
                     | SCHEDULE_CALENDAR
             ) || is_job_events(raw_path)
+                || raw_path.strip_prefix("/api/jobs/").is_some_and(is_uuid)
         }
+        "POST" => raw_path == JOBS || job_actions::is_action_path(raw_path),
         "WS" => raw_path == BROADCAST,
         _ => false,
     }

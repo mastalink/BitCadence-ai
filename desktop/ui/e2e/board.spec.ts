@@ -30,18 +30,18 @@ for (const width of WIDTHS) {
   }
 }
 
-test("the desktop only reads: no decision buttons, and only typed read commands", async ({ page }) => {
+test("a read-only enrollment has no decision buttons or write calls", async ({ page }) => {
   await open(page, `#/approvals/${GATE}`, { data: sample() });
   const detail = page.getByRole("region", { name: "Job details" });
   await expect(detail).toContainText("Publish after a person agrees.");
-  await expect(detail).toContainText("This app can only read.");
+  await expect(detail).toContainText("Enroll a desktop operator");
   await expect(page.getByRole("button", { name: /Approve|Reject|Cancel job|Try again/ })).toHaveCount(0);
   const gateway = (await calls(page)).filter(([name]) => name.startsWith("gateway_"));
   expect(new Set(gateway.map(([name]) => name))).toEqual(
-    new Set(["gateway_jobs", "gateway_approvals", "gateway_job_events", "gateway_next_event"]),
+    new Set(["gateway_jobs", "gateway_approvals", "gateway_job_events", "gateway_next_event", "gateway_operator", "gateway_job"]),
   );
   for (const [name, args] of gateway) {
-    expect(args, name).toEqual(name === "gateway_job_events" ? { jobId: GATE } : {});
+    expect(args, name).toEqual(["gateway_job_events", "gateway_job"].includes(name) ? { jobId: GATE } : {});
   }
 });
 

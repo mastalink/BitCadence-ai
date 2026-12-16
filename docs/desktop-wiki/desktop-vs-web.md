@@ -1,13 +1,13 @@
 # Desktop vs web
 
-**One next action:** if you need to **approve a gateway job** or **create a job**, use `/console` (or `/console-legacy`). If you need a local terminal, use the desktop.
+Use desktop Workspaces for embedded terminals. Enroll a desktop operator to manage jobs from the same app.
 
 | | Desktop | Web (`/console`) |
 | --- | --- | --- |
 | Entry | `ui/src/main.tsx` + Tauri | `ui/src/main.web.tsx` |
 | Reads | Native IPC allowlist | Same-origin HTTP |
 | Sign-in | Credential in Windows store; never in the webview | Cookie or saved access token |
-| Job decisions | None (read-only) | Approve, reject, retry, cancel |
+| Job decisions | Create, approve, reject, retry and reassign with operator enrollment | Approve, reject, retry, cancel |
 | Push | Gateway events; poll 10 s connected | WebSocket; poll 30 s connected |
 | Push down | Both poll every 4 s and say so | Same |
 | Default screen | Workspaces | Now |

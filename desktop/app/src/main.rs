@@ -54,6 +54,7 @@ struct NativeClients {
     events: Mutex<Events>,
     runtime: Result<RuntimeClient, RuntimeError>,
     machine_control: Mutex<()>,
+    job_action: Mutex<()>,
 }
 
 #[tauri::command]
@@ -72,6 +73,40 @@ impl NativeClients {
     fn gateway(&self) -> Result<&Gateway, GatewayError> {
         self.gateway.as_ref().map_err(|error| *error)
     }
+}
+
+#[tauri::command]
+async fn gateway_operator(clients: tauri::State<'_, NativeClients>) -> Result<bool, GatewayError> {
+    Ok(clients.gateway()?.operator_ready())
+}
+
+#[tauri::command]
+async fn gateway_job(
+    clients: tauri::State<'_, NativeClients>,
+    job_id: String,
+) -> Result<Job, GatewayError> {
+    clients.gateway()?.job(&job_id).await
+}
+
+#[tauri::command]
+async fn gateway_job_action(
+    window: tauri::WebviewWindow,
+    clients: tauri::State<'_, NativeClients>,
+    action: bcd_gateway::JobAction,
+) -> Result<bcd_gateway::JobActionReceipt, GatewayError> {
+    let gateway = clients.gateway()?;
+    let _guard = clients
+        .job_action
+        .try_lock()
+        .map_err(|_| GatewayError::Denied)?;
+    let prepared = gateway.prepare_job_action(action).await?;
+    if !confirm::confirm(window, prepared.question().to_owned())
+        .await
+        .map_err(|_| GatewayError::Denied)?
+    {
+        return Err(GatewayError::ActionCancelled);
+    }
+    gateway.submit_job_action(prepared).await
 }
 
 #[tauri::command]
@@ -234,6 +269,11 @@ fn main() {
     if !self_test {
         // First plugin: a second launch (including a deep link) hands over to the running window and exits.
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            // An unattended startup or upgrade handoff must not activate the
+            // existing desktop, including when an embedded prompt has focus.
+            if args.get(1).is_some_and(|arg| arg == "--background-switch") {
+                return;
+            }
             match shell::link_from_args(&args) {
                 Some(route) => shell::open(app, route),
                 None => shell::show_main(app),
@@ -244,7 +284,8 @@ fn main() {
     if args.get(1).is_some_and(|s| s == "--background-switch") {
         // Optional desktop upgrade handoff when the old idle host already expired.
         // Only fixed read-only meters may resume. Never launch an interactive shell.
-        if let Some(slot @ (0 | 5..=8)) = args.get(2)
+        if let Some(slot @ (0 | 5..=8)) = args
+            .get(2)
             .and_then(|s| s.strip_prefix("--resume-meter="))
             .and_then(|s| s.parse::<u8>().ok())
         {
@@ -304,6 +345,7 @@ fn main() {
                 events: Mutex::new(Events::default()),
                 runtime,
                 machine_control: Mutex::default(),
+                job_action: Mutex::default(),
             });
             if self_test {
                 let handle = app.handle().clone();
@@ -328,6 +370,9 @@ fn main() {
             machine::machine_inventory,
             machine::machine_control,
             gateway_jobs,
+            gateway_operator,
+            gateway_job,
+            gateway_job_action,
             gateway_portfolio,
             gateway_helpers,
             gateway_schedules,
