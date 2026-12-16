@@ -33,6 +33,7 @@ fn main() {
             "agent_start",
             "agent_sessions",
             "agent_read",
+            "agent_meter",
             "agent_write",
             "agent_resize",
             "agent_stop",

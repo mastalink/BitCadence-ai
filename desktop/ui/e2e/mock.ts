@@ -55,6 +55,7 @@ export type Mock = {
   herdr?: boolean;
   loseLaunchReply?: boolean;
   hangFirstRead?: boolean;
+  quotaStream?: boolean;
   plugins?: Overview;
   pluginError?: string;
   /** The owner answers no in the native dialog. */
@@ -101,6 +102,8 @@ export async function open(page: Page, hash = "", mock: Mock = {}) {
           const sessions: Agent[] = JSON.parse(sessionStorage.getItem("test.sessions") || "[]");
           const request = args as unknown as Agent & { cursor: number };
           if (cmd === "agent_sessions") return sessions;
+          if (mock.quotaStream && cmd === "agent_meter")
+            return "Weekly Limit Remaining 64% 2026-12-14T17:03:12Z\r\n";
           if (cmd === "agent_changes") return { branch: "main", truncated: false, files: [
             ["MM", "src/feature.ts"], ["??", "notes.md"], [" D", "old file.txt"],
           ] };
@@ -116,6 +119,14 @@ export async function open(page: Page, hash = "", mock: Mock = {}) {
               return new Promise(() => {});
             }
             await pause(120);
+            if (mock.quotaStream) {
+              const ended = request.id === "meter";
+              const output = ended ? "Weekly Limit Remaining 60% 2026-12-14T17:03:12Z" :
+                request.cursor < 100 ? "Weekly limit: 90% left (resets 07:00 20 Dec)" :
+                "Weekly limit: 72% left (resets 07:00 20 Dec)";
+              const bytes = Array.from(new TextEncoder().encode("\r\x1b[2K" + output));
+              return {bytes, cursor: request.cursor + bytes.length, ended, lost:false};
+            }
             const bytes = request.cursor ? [] : Array.from(new TextEncoder().encode("Ready\r\n"));
             return { bytes, cursor: request.cursor + bytes.length, ended: false, lost: false };
           }

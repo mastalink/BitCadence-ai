@@ -73,8 +73,64 @@ fn compare(worker: Worker, board: Option<&HashMap<String, Presence>>) -> WorkerS
     }
 }
 
+#[path = "provider_readings.rs"]
+mod provider_readings;
+
+#[derive(Clone, serde::Deserialize, Serialize)]
+struct Limit {
+    #[serde(default)]
+    reported: bool,
+    remaining: u8,
+    reset: Option<u64>,
+}
+
+#[derive(Clone, Default, serde::Deserialize, Serialize)]
+#[serde(default)]
+struct Quota {
+    remote: bool,
+    total: Option<i32>,
+    available: Option<i32>,
+    next_permit: Option<i64>,
+    checked: u64,
+    weekly: Option<Limit>,
+    five_hour: Option<Limit>,
+    unavailable: bool,
+}
+
+// Only expose typed provider counters. Never pass CLI output or account data to the webview.
+fn worker_quotas() -> HashMap<String, Quota> {
+    let Some(home) = std::env::var_os("USERPROFILE") else {
+        return HashMap::new();
+    };
+    let root = std::path::PathBuf::from(home)
+        .join(".mco")
+        .join("gemini-quota");
+    [
+        "agy-studio-5",
+        "antigravity-beast",
+        "agy-studio-6",
+        "agy-studio-7",
+        "agy-studio-8",
+        "codex",
+        "claude",
+        "grok",
+    ]
+    .into_iter()
+    .filter_map(|id| {
+        let path = root.join(format!("{id}.json"));
+        if std::fs::metadata(&path).ok()?.len() > 4096 {
+            return None;
+        }
+        let quota: Quota = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+        Some((id.to_owned(), quota))
+    })
+    .collect()
+}
+
 #[derive(Serialize)]
 pub struct Overview {
+    board_workers: Vec<String>,
+    quotas: HashMap<String, Quota>,
     runtime: Result<RuntimeStatus, RuntimeError>,
     last_terminal_state: Option<RuntimeState>,
     workers: Result<Vec<WorkerStatus>, RuntimeError>,
@@ -110,13 +166,24 @@ pub async fn machine_overview(clients: State<'_, NativeClients>) -> Result<Overv
                 agents
                     .into_iter()
                     .map(|agent| (agent.instance_id, agent.effective_status))
-                    .collect(),
+                    .collect::<HashMap<String, Presence>>(),
             ),
             None,
         ),
         Err(error) => (None, Some(error)),
     };
+    let mut board_workers = board
+        .iter()
+        .flat_map(|map| map.iter())
+        .filter(|(id, status)| !id.starts_with("desktop-") && matches!(status, Presence::Online))
+        .map(|(id, _)| id.clone())
+        .collect::<Vec<_>>();
+    board_workers.sort();
+    let mut quotas = worker_quotas();
+    quotas.extend(provider_readings::read().await);
     Ok(Overview {
+        board_workers,
+        quotas,
         runtime,
         last_terminal_state,
         board_error,

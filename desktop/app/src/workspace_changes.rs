@@ -159,6 +159,7 @@ mod tests {
         assert!(snapshot(&dir).await.is_err());
         let git = git().unwrap();
         assert!(Command::new(&git)
+            .creation_flags(0x08000000) // CREATE_NO_WINDOW
             .current_dir(&dir)
             .args(["init", "-q"])
             .status()
@@ -168,6 +169,7 @@ mod tests {
         std::fs::write(dir.join("first.txt"), "test").unwrap();
         std::fs::write(dir.join("second.txt"), "test").unwrap();
         assert!(Command::new(&git)
+            .creation_flags(0x08000000) // CREATE_NO_WINDOW
             .current_dir(&dir)
             .args(["add", "first.txt"])
             .status()

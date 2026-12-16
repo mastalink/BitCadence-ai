@@ -93,6 +93,57 @@ impl Buffer {
         }
     }
 }
+// Emit only Gemini counter rows, never account metadata or raw errors.
+fn meter_lines(bytes: &[u8]) -> String {
+    let mut state = 0;
+    let mut clean = String::new();
+    for c in String::from_utf8_lossy(bytes).chars() {
+        match (state, c) {
+            (0, '\x1b') => state = 1,
+            (1, '[') => state = 2,
+            (1, ']') => state = 3,
+            (1, _) => state = 0,
+            (2, '@'..='~') | (3, '\x07') | (3, '\x1b') => state = 0,
+            (0, '\r' | '\n') => (),
+            (0, _) => clean.push(c),
+            _ => (),
+        }
+    }
+    let raw = clean
+        .replace("\\t", " ")
+        .replace("\\n", " ")
+        .replace("\\r", " ");
+    let mut out = String::new();
+    for name in ["Weekly Limit Remaining", "Five Hour Limit Remaining"] {
+        if let Some((_, tail)) = raw.split_once(&format!("Gemini Models {name}")) {
+            let mut fields = tail.split_whitespace();
+            let pct = fields.next().unwrap_or("");
+            if pct == "disabled" {
+                out.push_str(&format!("{name}  disabled\r\n"));
+            } else if pct
+                .strip_suffix('%')
+                .and_then(|x| x.parse::<u8>().ok())
+                .is_some_and(|n| n <= 100)
+            {
+                let reset = fields.next().unwrap_or("").trim_end_matches(['"', ',']);
+                let reset = if reset.len() <= 32
+                    && reset
+                        .chars()
+                        .all(|x| x.is_ascii_digit() || "TZ:+-.".contains(x))
+                {
+                    reset
+                } else {
+                    ""
+                };
+                out.push_str(&format!("{name}  {pct}  {reset}\r\n"));
+            }
+        }
+    }
+    if out.is_empty() {
+        out.push_str("No Gemini reading returned. Refresh to try again.\r\n");
+    }
+    out
+}
 struct Session {
     info: Info,
     pty: Pty,
@@ -101,6 +152,14 @@ struct Session {
 }
 impl Session {
     fn drain(&self) {
+        if self.info.profile.starts_with("Gemini ") {
+            let lines = capture_meter(&self.pty);
+            let mut buffer = self.output.lock().unwrap();
+            buffer.push(lines.into_bytes());
+            buffer.ended = true;
+            self.ready.notify_all();
+            return;
+        }
         while let Ok(bytes) = self.pty.read() {
             if !bytes.is_empty() {
                 self.output.lock().unwrap().push(bytes);
@@ -178,7 +237,15 @@ impl Host {
                 if executable(&profile).as_ref() != Some(&exe) || !valid_folder(&folder) {
                     return Err("Profile or project changed. Refresh and try again.".into());
                 }
-                let pty = Pty::workspace(&exe, Path::new(&folder)).map_err(|_| {
+                let pty = match profile.as_str() {
+                    "Gemini Beast" => Pty::gemini_usage(Path::new(&folder), 0),
+                    id if id.starts_with("Gemini Studio ") => Pty::gemini_usage(
+                        Path::new(&folder),
+                        id[14..].parse().map_err(|_| "Unknown profile")?,
+                    ),
+                    _ => Pty::workspace(&exe, Path::new(&folder)),
+                }
+                .map_err(|_| {
                     "Could not open this agent. Check its installation and project folder."
                 })?;
                 let session = Arc::new(Session {
@@ -236,7 +303,17 @@ impl Host {
     }
 }
 
-const PROFILES: [&str; 3] = ["Codex", "Claude", "PowerShell"];
+const PROFILES: [&str; 9] = [
+    "Codex",
+    "Claude",
+    "PowerShell",
+    "Grok",
+    "Gemini Beast",
+    "Gemini Studio 5",
+    "Gemini Studio 6",
+    "Gemini Studio 7",
+    "Gemini Studio 8",
+];
 fn executable(profile: &str) -> Option<PathBuf> {
     // Windows PowerShell 5.1 cannot initialize .NET from an extended-length application path.
     let path = resolve(profile)?;
@@ -250,6 +327,18 @@ fn executable(profile: &str) -> Option<PathBuf> {
 fn resolve(profile: &str) -> Option<PathBuf> {
     use std::env;
     let name = match profile {
+        name if name.starts_with("Gemini ") && PROFILES.contains(&name) => {
+            return PathBuf::from(env::var_os("LOCALAPPDATA")?)
+                .join("agy/bin/agy.exe")
+                .canonicalize()
+                .ok()
+        }
+        "Grok" => {
+            return PathBuf::from(env::var_os("USERPROFILE")?)
+                .join(".grok/bin/grok.exe")
+                .canonicalize()
+                .ok()
+        }
         "Codex" => "codex.exe",
         "Claude" => "claude.exe",
         "PowerShell" => {
@@ -336,25 +425,21 @@ fn pick(parent: isize) -> Result<Option<String>, String> {
         }
     }
 }
-#[tauri::command]
-pub async fn agent_start(
-    window: WebviewWindow,
-    clients: tauri::State<'_, crate::NativeClients>,
-    id: String,
-    profile: String,
-    folder: String,
-) -> Result<Option<Reply>, String> {
-    if Uuid::parse_str(&id).is_err() || !valid_folder(&folder) {
-        return Err("Choose an accessible project folder.".into());
+fn capture_meter(pty: &Pty) -> String {
+    let mut capture = Vec::new();
+    let until = std::time::Instant::now() + Duration::from_secs(30);
+    while std::time::Instant::now() < until && capture.len() < 65536 {
+        match pty.read() {
+            Ok(bytes) => capture.extend(bytes),
+            Err(_) => break,
+        }
     }
-    let exe = executable(&profile).ok_or("Agent unavailable. Check its installation.")?;
-    let message=format!("Start {profile} in this trusted project?\n\n{folder}\n\nProgram: {}\n\nThe agent can access your files and will keep running when the window closes.",exe.display());
-    if !crate::confirm::confirm(window, message)
-        .await
-        .map_err(|_| "Confirmation failed")?
-    {
-        return Ok(None);
-    }
+    pty.close();
+    pty.drain_tail(|chunk| capture.extend(chunk));
+    meter_lines(&capture)
+}
+
+async fn check_runtime(clients: &crate::NativeClients) -> Result<(), String> {
     // Manual local terminals are usable on a standalone install. Respect a connected runtime stop.
     if let Ok(runtime) = &clients.runtime {
         use bcd_runtime_client::{RuntimeError, RuntimeState};
@@ -377,6 +462,85 @@ pub async fn agent_start(
             }
         }
     }
+    Ok(())
+}
+
+// Resolve only a completed read-only tab. No arbitrary commands, prompt input,
+// launch confirmation, new session IDs or eviction of workspace history.
+#[tauri::command]
+pub async fn agent_meter(
+    clients: tauri::State<'_, crate::NativeClients>,
+    id: String,
+) -> Result<String, String> {
+    let Reply::Sessions(list) = pipe::call(Request::List).await? else {
+        return Err("Cannot verify session".into());
+    };
+    let tab = list
+        .iter()
+        .find(|s| {
+            s.id == id
+                && s.ended
+                && s.profile.starts_with("Gemini ")
+                && PROFILES.contains(&s.profile.as_str())
+        })
+        .ok_or("Unavailable meter")?;
+    let slot = match tab.profile.as_str() {
+        "Gemini Beast" => 0,
+        name => name[14..].parse::<u8>().map_err(|_| "Unknown meter")?,
+    };
+    check_runtime(&clients).await?;
+    // Limit concurrency per profile even if the view is detached and remounted.
+    static BUSY: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    use std::sync::atomic::Ordering;
+    let bit = 1usize << slot;
+    if BUSY.fetch_or(bit, Ordering::AcqRel) & bit != 0 {
+        return Err("Already checking".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = (|| {
+            let folder = PathBuf::from(
+                std::env::var_os("LOCALAPPDATA").ok_or("Missing application folder")?,
+            )
+            .join("agy/bin");
+            let pty =
+                Pty::gemini_usage(&folder, slot).map_err(|_| "Meter unavailable".to_string())?;
+            Ok(capture_meter(&pty))
+        })();
+        BUSY.fetch_and(!bit, Ordering::Release);
+        result
+    })
+    .await
+    .map_err(|_| "Meter unavailable".to_string())?
+}
+
+#[tauri::command]
+pub async fn agent_start(
+    window: WebviewWindow,
+    clients: tauri::State<'_, crate::NativeClients>,
+    id: String,
+    profile: String,
+    folder: String,
+) -> Result<Option<Reply>, String> {
+    // The meter has no shell, project access, editable command or child processes.
+    let meter = profile.starts_with("Gemini ") && PROFILES.contains(&profile.as_str());
+    let folder = if meter {
+        std::env::var("LOCALAPPDATA").map_err(|_| "Missing application folder")? + r"\agy\bin"
+    } else {
+        folder
+    };
+    if Uuid::parse_str(&id).is_err() || !valid_folder(&folder) {
+        return Err("Choose an accessible project folder.".into());
+    }
+    let exe = executable(&profile).ok_or("Agent unavailable. Check its installation.")?;
+    let message=format!("Start {profile} in this trusted project?\n\n{folder}\n\nProgram: {}\n\nThe agent can access your files and will keep running when the window closes.",exe.display());
+    if !meter
+        && !crate::confirm::confirm(window, message)
+            .await
+            .map_err(|_| "Confirmation failed")?
+    {
+        return Ok(None);
+    }
+    check_runtime(&clients).await?;
     pipe::call(Request::Start {
         id,
         profile,

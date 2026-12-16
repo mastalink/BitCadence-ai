@@ -23,6 +23,7 @@ mod agents {
         agent_start,
         agent_sessions,
         agent_read,
+        agent_meter,
         agent_write,
         agent_resize,
         agent_stop
@@ -239,6 +240,23 @@ fn main() {
             }
         }));
     }
+    let mut context = tauri::generate_context!();
+    if args.get(1).is_some_and(|s| s == "--background-switch") {
+        // Optional desktop upgrade handoff when the old idle host already expired.
+        // Only fixed read-only meters may resume. Never launch an interactive shell.
+        if let Some(slot @ (0 | 5..=8)) = args.get(2)
+            .and_then(|s| s.strip_prefix("--resume-meter="))
+            .and_then(|s| s.parse::<u8>().ok())
+        {
+            builder = builder.append_invoke_initialization_script(format!(
+                "if (window === window.top) window.__resumeMeter = {slot};"
+            ));
+        }
+        for win in &mut context.config_mut().app.windows {
+            win.visible = false;
+            win.focus = false;
+        }
+    }
     let result = builder
         .manage(self_test.then_some(SelfTest {
             started,
@@ -336,6 +354,7 @@ fn main() {
             agents::agent_start,
             agents::agent_sessions,
             agents::agent_read,
+            agents::agent_meter,
             agents::agent_write,
             agents::agent_resize,
             agents::agent_stop,
@@ -349,7 +368,7 @@ fn main() {
             cockpit::cockpit_terminal_resize,
             cockpit::cockpit_terminal_close
         ])
-        .run(tauri::generate_context!());
+        .run(context);
     if let Err(error) = result {
         eprintln!("Desktop startup failed: {error}");
         std::process::exit(1);

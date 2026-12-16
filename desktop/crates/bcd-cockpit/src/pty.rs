@@ -114,6 +114,7 @@ fn start(
     console: HPCON,
     folder: Option<&Path>,
     job: Option<&OwnedHandle>,
+    meter: Option<u8>,
 ) -> Result<OwnedHandle, CockpitError> {
     let cwd = folder.map(|path| {
         path.as_os_str()
@@ -130,14 +131,65 @@ fn start(
     }
     line.push(0);
 
+    // Meter tabs have a fixed executable and arguments and cannot start another process.
+    let count = if meter.is_some() { 2 } else { 1 };
+    let mut block = Vec::<u16>::new();
+    if let Some(slot) = meter {
+        let mut env = std::collections::BTreeMap::new();
+        for (key, value) in std::env::vars_os() {
+            let key = key.to_string_lossy().to_ascii_uppercase();
+            if matches!(
+                key.as_str(),
+                "SYSTEMROOT"
+                    | "WINDIR"
+                    | "TEMP"
+                    | "TMP"
+                    | "PATH"
+                    | "USERPROFILE"
+                    | "HOME"
+                    | "LOCALAPPDATA"
+                    | "APPDATA"
+                    | "USERNAME"
+                    | "PROGRAMDATA"
+                    | "SYSTEMDRIVE"
+                    | "COMSPEC"
+            ) {
+                env.insert(key, value);
+            }
+        }
+        env.insert("AGY_CLI_DISABLE_AUTO_UPDATE".into(), "1".into());
+        if slot != 0 {
+            let home = Path::new(env.get("USERPROFILE").ok_or(CockpitError::Failed)?)
+                .join(format!(".mco/agy-workers/homes/agy-studio-{slot}"));
+            if !home.is_dir() {
+                return Err(CockpitError::Failed);
+            }
+            env.insert("USERPROFILE".into(), home.clone().into_os_string());
+            env.insert("HOME".into(), home.into_os_string());
+            env.insert(
+                "SSH_CONNECTION".into(),
+                "127.0.0.1 50000 127.0.0.1 22".into(),
+            );
+            env.insert("SSH_CLIENT".into(), "127.0.0.1 50000 22".into());
+        }
+        for (key, value) in env {
+            block.extend(
+                key.encode_utf16()
+                    .chain([61])
+                    .chain(value.encode_wide())
+                    .chain([0]),
+            );
+        }
+        block.push(0);
+    }
     let mut size = 0;
     // SAFETY: the documented sizing call; it writes only `size`.
-    unsafe { InitializeProcThreadAttributeList(ptr::null_mut(), 1, 0, &mut size) };
+    unsafe { InitializeProcThreadAttributeList(ptr::null_mut(), count, 0, &mut size) };
     // usize elements give the opaque list pointer alignment.
     let mut attributes = vec![0_usize; size.div_ceil(mem::size_of::<usize>())];
     let list = attributes.as_mut_ptr().cast::<c_void>();
     // SAFETY: `list` has at least `size` bytes and outlives every use below.
-    if unsafe { InitializeProcThreadAttributeList(list, 1, 0, &mut size) } == 0 {
+    if unsafe { InitializeProcThreadAttributeList(list, count, 0, &mut size) } == 0 {
         return Err(CockpitError::Failed);
     }
 
@@ -164,7 +216,19 @@ fn start(
             ptr::null_mut(),
             ptr::null(),
         ) != 0;
+        let policy = 1u32;
+        let restricted = meter.is_none()
+            || UpdateProcThreadAttribute(
+                list,
+                0,
+                0x2000e,
+                (&policy as *const u32).cast(),
+                mem::size_of::<u32>(),
+                ptr::null_mut(),
+                ptr::null(),
+            ) != 0;
         let created = attached
+            && restricted
             && CreateProcessW(
                 application.as_ptr(),
                 line.as_mut_ptr(),
@@ -172,12 +236,17 @@ fn start(
                 ptr::null(),
                 0,
                 EXTENDED_STARTUPINFO_PRESENT
+                    | if meter.is_some() { 0x400 } else { 0 }
                     | if job.is_some() {
                         windows_sys::Win32::System::Threading::CREATE_SUSPENDED
                     } else {
                         0
                     },
-                ptr::null(),
+                if block.is_empty() {
+                    ptr::null()
+                } else {
+                    block.as_ptr().cast()
+                },
                 cwd.as_ref().map_or(ptr::null(), |v| v.as_ptr()),
                 &startup.StartupInfo,
                 &mut process,
@@ -242,12 +311,29 @@ impl Pty {
         columns: u16,
         rows: u16,
     ) -> Result<Self, CockpitError> {
-        Self::launch(exe, args, columns, rows, None)
+        Self::launch(exe, args, columns, rows, None, None)
     }
 
     /// Only workspace sessions get a private kill-on-close job. Herdr owns its own server.
     pub fn workspace(exe: &Path, folder: &Path) -> Result<Self, CockpitError> {
-        Self::launch(exe, &[], 100, 30, Some(folder))
+        Self::launch(exe, &[], 100, 30, Some(folder), None)
+    }
+
+    pub fn gemini_usage(folder: &Path, slot: u8) -> Result<Self, CockpitError> {
+        if !matches!(slot, 0 | 5..=8) {
+            return Err(CockpitError::Failed);
+        }
+        let exe =
+            std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or(CockpitError::Failed)?)
+                .join("agy/bin/agy.exe");
+        Self::launch(
+            &exe,
+            &["usage", "--json"],
+            160,
+            30,
+            Some(folder),
+            Some(slot),
+        )
     }
 
     fn launch(
@@ -256,6 +342,7 @@ impl Pty {
         columns: u16,
         rows: u16,
         folder: Option<&Path>,
+        meter: Option<u8>,
     ) -> Result<Self, CockpitError> {
         use windows_sys::Win32::System::JobObjects::*;
         let job = if folder.is_some() {
@@ -309,7 +396,7 @@ impl Pty {
             .name("cockpit-output".into())
             .spawn(move || pump(File::from(output), send, &flag))
             .map_err(|_| CockpitError::Failed)?;
-        let process = match start(exe, args, console.0, folder, job.as_ref()) {
+        let process = match start(exe, args, console.0, folder, job.as_ref(), meter) {
             Ok(process) => process,
             Err(error) => {
                 closed.store(true, Ordering::Release);

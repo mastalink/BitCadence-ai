@@ -48,7 +48,8 @@ window.__TAURI_ISOLATION_HOOK__ = (message) => {
   const agent = () => typeof payload.id === "string" && jobId.test(payload.id);
   const cockpit = {
     "agent_start": () => exactly("id", "profile", "folder") && agent() &&
-      ["Codex", "Claude", "PowerShell"].includes(payload.profile) && sized(payload.folder, 512) && !hidden.test(payload.folder),
+      ["Codex", "Claude", "PowerShell", "Grok", "Gemini Beast", "Gemini Studio 5", "Gemini Studio 6", "Gemini Studio 7", "Gemini Studio 8"].includes(payload.profile) && sized(payload.folder, 512) && !hidden.test(payload.folder),
+    "agent_meter": () => exactly("id") && agent(),
     "agent_read": () => exactly("id", "cursor") && agent() && Number.isSafeInteger(payload.cursor) && payload.cursor >= 0,
     "agent_write": () => exactly("id", "data") && agent() && sized(payload.data, 8192),
     "agent_resize": () => exactly("id", "columns", "rows") && agent() && size(),

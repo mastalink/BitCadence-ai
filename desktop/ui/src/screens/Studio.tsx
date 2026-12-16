@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
+import { promptReader, watchMeter } from "../core/promptUsage";
+import type { Quota } from "../machine";
 import { chunks } from "../core/terminal";
 import { createTerminal } from "./xterm";
 import { Changes } from "./Changes";
@@ -41,11 +43,24 @@ function Pane({ session, name, detach, stop }: {
   const restoreFocus = useRef(false);
   const [attempt, retry] = useState(0);
   const [state, setState] = useState("Connecting");
+  const [meter, setMeter] = useState<Quota | null>(null);
+  const manual = useRef<() => void>(() => {});
+  const [stale, setStale] = useState(false);
   const [trimmed, setTrimmed] = useState(false);
   useEffect(() => {
     const el = host.current!;
     const view = createTerminal(el, () => (reconnect.current ?? exit.current)?.focus());
     const term = view.terminal;
+    const observe = promptReader(session.profile);
+    let watcher: ReturnType<typeof watchMeter> | undefined;
+    let meterTimer: ReturnType<typeof setTimeout> | undefined;
+    function scanUsage(fresh: boolean) {
+      const screen = term.buffer.active;
+      const lines = Array.from({length: term.rows}, (_, row) =>
+        screen.getLine(screen.baseY + row)?.translateToString(true) ?? "");
+      const next = observe(lines, fresh);
+      if (next) setMeter(next);
+    }
     let alive = true, cursor = 0, stopped = false;
     let watchdog: ReturnType<typeof setTimeout> | undefined;
     let queue = Promise.resolve();
@@ -62,7 +77,7 @@ function Pane({ session, name, detach, stop }: {
       setState("Disconnected");
     };
     const resize = () => {
-      if (!alive || stopped || session.ended) return;
+      if (!alive || stopped || session.ended || session.profile.startsWith("Gemini ")) return;
       void invoke("agent_resize", { id, columns: Math.min(500, term.cols), rows: Math.min(300, term.rows) }).catch(fail);
     };
     const observer = new ResizeObserver(() => view.fit());
@@ -70,7 +85,7 @@ function Pane({ session, name, detach, stop }: {
     const resized = term.onResize(resize);
     const input = term.onData((text) => {
       if (replaying) return;
-      if (!alive || stopped || session.ended) return;
+      if (!alive || stopped || session.ended || session.profile.startsWith("Gemini ")) return;
       for (const data of chunks(text)) {
         queue = queue.then(async () => {
           if (alive && !stopped) await invoke("agent_write", { id, data });
@@ -79,7 +94,7 @@ function Pane({ session, name, detach, stop }: {
     });
     send.current = text => term.input(text);
     setState(replaying ? "Restoring" : "Connecting");
-    if (restoreFocus.current) { restoreFocus.current = false; term.focus(); }
+    if (restoreFocus.current) { restoreFocus.current = false; if (document.hasFocus()) term.focus(); }
     resize();
     void (async () => {
       while (alive && !stopped) {
@@ -92,6 +107,19 @@ function Pane({ session, name, detach, stop }: {
         if (frame.lost) { term.reset(); setTrimmed(true); }
         if (frame.bytes.length) await new Promise<void>(done => term.write(new Uint8Array(frame.bytes), done));
         if (!alive || stopped) return;
+        if (frame.bytes.length && session.profile !== "PowerShell") {
+          const fresh = !replaying && frame.cursor > replayUntil && !frame.lost;
+          if (frame.ended || !fresh) {
+            clearTimeout(meterTimer);
+            meterTimer = undefined;
+            scanUsage(fresh);
+          } else if (meterTimer === undefined) {
+            meterTimer = setTimeout(() => {
+              meterTimer = undefined;
+              if (alive) scanUsage(true);
+            }, 200);
+          }
+        }
         cursor = frame.cursor;
         replaying = cursor < replayUntil;
         term.options.disableStdin = replaying || frame.ended || session.ended;
@@ -100,12 +128,28 @@ function Pane({ session, name, detach, stop }: {
         }
         if (!alive || stopped) return;
         setState(frame.ended ? "Ended" : replaying ? "Restoring" : "Connected");
-        if (frame.ended) { stopped = true; return; }
+        if (frame.ended) {
+          stopped = true;
+          if (session.profile.startsWith("Gemini ")) {
+            watcher = watchMeter(() => invoke<string>("agent_meter", { id }), value => {
+              const sample = observe(value.split(/\r?\n/), true);
+              setStale(!sample);
+              if (sample) {
+                setMeter(sample);
+                term.write(value);
+              }
+            }, () => setStale(true), replayUntil > 0 && !meter);
+            manual.current = watcher.refresh;
+          }
+          return;
+        }
       }
     })().catch(fail);
     return () => {
       alive = false;
+      watcher?.dispose();
       clearTimeout(watchdog);
+      clearTimeout(meterTimer);
       observer.disconnect();
       resized.dispose();
       input.dispose();
@@ -115,6 +159,15 @@ function Pane({ session, name, detach, stop }: {
   return <section className="desk-pane" aria-label={name}>
     <div className="desk-tools">
       <strong>{name}</strong>
+      {session.profile.startsWith("Gemini ") && session.ended &&
+        <button onClick={() => manual.current()} title="Automatically refreshes every 15 minutes">Refresh quota</button>}
+      {stale && <span>Refresh failed · retrying automatically</span>}
+      {meter && <span>Read {new Date(meter.checked * 1000).toLocaleTimeString()}</span>}
+      {meter && (["weekly", "five_hour"] as const).map(k => {
+        const item = meter[k];
+        return item && <span key={k}>{k === "weekly" ? "Week" : "5h"} {item.remaining}% {item.reported ? "reported" : "left"}
+          {item.reset ? " - resets " + new Date(item.reset * 1000).toLocaleString(undefined, {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"}) : ""}</span>;
+      })}
       <span className="pane-state" data-state={state} role="status">{state}</span>
       {state === "Disconnected" && <button ref={reconnect} onClick={() => { restoreFocus.current = true; retry(n => n + 1); }}>Reconnect</button>}
       {!session.ended && <>
@@ -215,6 +268,7 @@ export default function Studio({ catalog, showCommands, palette }: {
     if (target.current !== current.id) return;
     target.current = "";
     if (restoreExpanded.current) { expand(true); restoreExpanded.current = false; }
+    if (!document.hasFocus() || current.profile.startsWith("Gemini ")) return;
     desk.current?.querySelector<HTMLTextAreaElement>(".terminal-host textarea")?.focus();
   }, [current?.id, catalog, layout]);
   const focus = (s: Session) => {
@@ -240,7 +294,7 @@ export default function Studio({ catalog, showCommands, palette }: {
     if (path) { update({ recent: recentWith(path), split: "", active: "" }); setLaunch(true); }
   });
   const start = (profile: string) => perform(async () => {
-    const path = folder || await invoke<string | null>("agent_folder");
+    const path = profile.startsWith("Gemini ") ? "meter" : folder || await invoke<string | null>("agent_folder");
     if (!path) return;
     const request = { id: crypto.randomUUID(), profile, folder: path };
     // A lost acknowledgement can mean the process already exists. Never retry the launch blindly.
@@ -250,8 +304,25 @@ export default function Studio({ catalog, showCommands, palette }: {
       if (!recovered) throw failure;
       return recovered;
     });
-    if (session) { setSessions(list => [...list.filter(s => s.id !== session.id), session]); focus(session); }
+    if (session) {
+      setSessions(list => [...list.filter(s => s.id !== session.id), session]);
+      if (profile.startsWith("Gemini ")) {
+        const prior = sessions.find(s => s.profile === profile && tabs.includes(s.id) && s.ended);
+        const next = prior ? tabs.map(id => id === prior.id ? session.id : id) : [...tabs,session.id];
+        update({ recent:recentWith(session.folder), active:session.id, tabs:next, split:"" });
+        setLaunch(false);
+        if (catalog) location.hash = "#/workspaces";
+      } else focus(session);
+    }
   });
+  useEffect(() => {
+    if (!loaded || busy || unavailable || catalog) return;
+    const boot = window as Window & { __resumeMeter?: number };
+    const slot = boot.__resumeMeter;
+    delete boot.__resumeMeter;
+    if (slot === undefined || sessions.length || starting.current || revision.current) return;
+    if ([0, 5, 6, 7, 8].includes(slot)) void start(slot ? "Gemini Studio " + slot : "Gemini Beast");
+  }, [loaded, busy, unavailable, catalog]);
   const swap = (direction: number) => {
     const ordered = tabs.slice();
     const i = ordered.indexOf(current.id), j = ordered.indexOf(open[open.indexOf(current) + direction].id);
@@ -403,14 +474,14 @@ export default function Studio({ catalog, showCommands, palette }: {
         <button key={profile} aria-describedby={"description-" + profile} disabled={!ready || busy || !!unavailable} onClick={() => start(profile)}>
           <span data-profile={profile} className="profile-icon" aria-hidden="true">{profile === "PowerShell" ? ">_" : profile === "Claude" ? "✳" : "◇"}</span>
           <strong>{profile}</strong>
-          <small id={"description-" + profile} aria-hidden="true">{profileCopy[profile]}</small>
-          <span>{ready ? (folder ? "Launch →" : "Select folder →") : "Not detected"}</span>
+          <small id={"description-" + profile} aria-hidden="true">{profileCopy[profile] ?? (profile === "Grok" ? "Grok terminal" : "Read quota in a terminal tab")}</small>
+          <span>{ready ? (profile.startsWith("Gemini ") ? "Read quota" : folder ? "Launch →" : "Select folder →") : "Not detected"}</span>
         </button>)}</div>
       {available < profiles.length && <p className="note">Missing an agent? Install its Windows CLI and restart BitCadence so it can find the executable on PATH.</p>}
     </section>}
     {!catalog && current && <>
       <div className="desk-tools tabstrip" role="group" aria-label="Session tabs">
-        {open.map(s => <button key={s.id} aria-pressed={s === current} onClick={() => focus(s)}>{name(s)}{s.ended ? " · Ended" : ""}</button>)}
+        {open.map(s => <button key={s.id} aria-pressed={s === current} onClick={() => focus(s)}>{name(s)}{s.ended ? (s.profile.startsWith("Gemini ") ? " · Read" : " · Ended") : ""}</button>)}
         {other.length > 0 && <select aria-label="Split with" value={second?.id || ""} onChange={e => update({ split: e.target.value })}>
           <option value="">Single pane</option>{other.map(s => <option key={s.id} value={s.id}>Split with {name(s)}</option>)}
         </select>}

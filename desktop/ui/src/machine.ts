@@ -20,7 +20,15 @@ export type Worker = {
   divergence: "process_only" | "board_only" | null;
 };
 
+type Limit = { reported?: boolean; remaining: number; reset: number | null };
+export type Quota = {
+  remote?: boolean; total?: number | null; available?: number | null; next_permit?: number | null;
+
+  checked: number; weekly: Limit | null; five_hour: Limit | null; unavailable: boolean;
+};
 export type Overview = {
+  board_workers?: string[];
+  quotas?: Record<string, Quota>;
   runtime: Result<RuntimeStatus>;
   last_terminal_state: "stopped" | "crashed" | null;
   workers: Result<Worker[]>;

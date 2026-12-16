@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { healthOf, needsPerson } from "../health";
 import {
   controlRuntime, readInventory, readOverview, valueOf,
-  type Control, type Inventory, type Overview, type Worker,
+  type Control, type Inventory, type Overview, type Quota, type Worker,
 } from "../machine";
+import { mergeTerminalReadings } from "../core/promptUsage";
 import { desktop } from "../native";
 import { COPY } from "../copy";
 import type { Tone } from "../prefs";
@@ -17,6 +18,87 @@ const availability = {
   unknown: "Unknown",
   not_applicable: "Not applicable",
 };
+
+const localTime = (seconds: number) => new Date(seconds * 1000).toLocaleString(undefined, {
+  month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
+});
+
+export function quotaState(q: Quota | undefined, now: number) {
+  if (!q || q.unavailable || !q.checked || now - q.checked > (q.remote ? 4500 : 1800)) return "Awaiting fresh data";
+  const limits = [q.weekly, q.five_hour];
+  if (limits.some(l => l?.reported)) return "Provider reading";
+  if (limits.some(l => l?.remaining === 0 && l.reset && l.reset > now)) return "Waiting for reset";
+  if (limits.some(l => l?.remaining === 0)) return "Awaiting quota confirmation";
+  return limits.some(Boolean) ? "Quota available" : "Awaiting fresh data";
+}
+
+const groups = [
+  ["Studio 5", "agy-studio-5", ["agy-studio-5"]],
+  ["Antigravity Beast", "antigravity-beast", ["antigravity-beast"]],
+  ["Studio 6", "agy-studio-6", ["agy-studio-6"]],
+  ["Studio 7", "agy-studio-7", ["agy-studio-7"]],
+  ["Studio 8", "agy-studio-8", ["agy-studio-8"]],
+  ["Codex shared", "codex", ["codex-beast", "chief-beast", "reviewer-beast"]],
+  ["Claude Code shared", "claude", ["claude-beast", "claude-code", "claude-light", "claude-cio", "claude-desktop"]],
+  ["Codex Mac", "codex-mac", ["codex-mac"]],
+  ["Antigravity Mac", "antigravity-mac", ["antigravity-mac"]],
+  ["Via retrieval", "via-retrieval-beast", ["via-retrieval-beast"]],
+  ["Grok", "grok", ["grok-beast"]],
+] as const;
+
+export function quotaRows(overview: Overview) {
+  const ids = new Set<string>(overview.board_workers);
+  for (const worker of valueOf(overview.workers) ?? []) {
+    if (worker.role !== "runtime" && worker.instance) ids.add(worker.instance);
+  }
+  ids.delete("stealth-beast"); // Ignore residual presence until its last heartbeat expires.
+  const meters = groups.flatMap(([title, key, names]) => {
+    const members = names.filter(name => ids.has(name) || (name === key && overview.quotas?.[key]));
+    members.forEach(name => ids.delete(name));
+    return members.length ? [{ title, key, members, q: overview.quotas?.[key] }] : [];
+  });
+  return { meters, others: [...ids].sort() };
+}
+
+function WorkerQuotas({ overview }: { overview: Overview | null }) {
+  if (!overview) return null;
+  const { meters, others } = quotaRows(overview);
+  if (!meters.length && !others.length) return null;
+  return <section className="card machine" aria-labelledby="quota-title">
+    <h2 id="quota-title">Worker quotas</h2>
+    <p>Local reset times &middot; Local readings update from terminal tabs. Shared rows count one allowance.</p>
+    <ul className="machine-list">
+      {meters.map(({ title, key, members, q }) => {
+        if (key === "via-retrieval-beast") {
+          return <li key={key} className="meter-row">
+            <div><h3>{title}</h3><small>{key}</small>{q?.checked ? <small>Checked {localTime(q.checked)}</small> : null}</div>
+              <div><small>Publisher permits</small>{q?.total != null ? (q.available + " of " + q.total + " ready") : "Unavailable"}</div>
+              <div><small>Next release</small>{q?.next_permit ? localTime(q.next_permit) : q?.total != null ? "No cooldown" : "Unknown"}</div>
+          </li>;
+        }
+        const state = quotaState(q, Date.now() / 1000);
+        return <li key={key} className="meter-row">
+          <div><h3>{title}</h3><small>{members.join(", ")}</small>
+            <div>{state}</div>
+            {q?.checked ? <small>Checked {localTime(q.checked)}</small> : null}
+          </div>
+          {(["weekly", "five_hour"] as const).map(window => {
+            const limit = q?.[window];
+            return <div key={window}><small>{window === "weekly" ? "Weekly" : "Five hours"}</small>
+              {limit ? <>
+                <div><strong>{limit.remaining}% {limit.reported ? "reported" : "left"}</strong></div>
+                {limit.reported ? null : <meter aria-label={title + " " + window + " remaining"} min={0} max={100} value={limit.remaining} />}
+                <small>{limit.reset ? "Resets " + localTime(limit.reset) : "No reset reported"}</small>
+              </> : <div>{q?.checked ? "No limit reported" : "Unavailable"}</div>}
+            </div>;
+          })}
+        </li>;
+      })}
+      {others.map(id => <li key={id}><strong>{id}</strong> &middot; {id === "opencode-beast" ? "Local model, no provider reset" :
+        "No quota or reset supplied by this worker"}</li>)}
+    </ul>
+  </section>;
+}
 
 function Workers({ overview }: { overview: Overview | null }) {
   const workers = valueOf(overview?.workers);
@@ -124,7 +206,7 @@ export function Machine({ tone }: { tone: Tone }) {
     const poll = async () => {
       const next = await readOverview().catch(() => null);
       if (!active) return;
-      setOverview(next);
+      setOverview(next && mergeTerminalReadings(next));
       const status = valueOf(next?.runtime);
       if (status?.state !== "running" && status?.state !== "maintenance") setStopRequested(false);
       timer = setTimeout(poll, POLL_MS);
@@ -198,6 +280,7 @@ export function Machine({ tone }: { tone: Tone }) {
         </div>
         {feedback && <p role="status">{feedback}</p>}
       </section>
+      <WorkerQuotas overview={overview} />
       <Workers overview={overview} />
       <section className="card machine" aria-labelledby="machine-logs">
         <h2 id="machine-logs">Recent logs</h2>
