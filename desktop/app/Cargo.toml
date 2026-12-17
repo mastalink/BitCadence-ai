@@ -26,6 +26,10 @@ tauri-plugin-single-instance = "=2.5.5"
 windows = { version = "0.62.2", features = ["Win32_UI_Shell", "Win32_System_Com"] }
 uuid = { version = "1", features = ["v4"] }
 tauri-winrt-notification = "=0.8.1"
+reqwest = { version = "=0.13.5", default-features = false, features = ["json", "native-tls"] }
+vt100 = "0.16"
+chrono = "=0.4.45"
+regex = "=1.13.2"
 windows-registry = "=0.6.1"
 windows-sys = { version = "=0.61.2", features = ["Win32_Security", "Win32_System_Pipes", "Win32_UI_WindowsAndMessaging", "Win32_System_Diagnostics_ToolHelp", "Win32_System_ProcessStatus", "Win32_System_Threading"] }
 

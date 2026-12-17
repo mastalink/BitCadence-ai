@@ -350,6 +350,10 @@ fn main() {
                 job_action: Mutex::default(),
                 worker_setup: Mutex::default(),
             });
+            #[cfg(windows)]
+            if !self_test {
+                machine::start_refresh(app.handle().clone());
+            }
             if self_test {
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {

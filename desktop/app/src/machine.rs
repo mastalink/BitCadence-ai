@@ -142,7 +142,6 @@ fn worker_quotas() -> HashMap<String, Quota> {
 
 // Only the native, fixed Gemini quota reader can write these counters.
 pub(crate) fn cache_gemini_meter(profile: &str, text: &str) {
-    use std::sync::atomic::{AtomicU64, Ordering};
     use time::{format_description::well_known::Rfc3339, OffsetDateTime};
     let id = match profile {
         "Gemini Beast" => "antigravity-beast",
@@ -152,12 +151,6 @@ pub(crate) fn cache_gemini_meter(profile: &str, text: &str) {
         "Gemini Studio 8" => "agy-studio-8",
         _ => return,
     };
-    let Some(home) = std::env::var_os("USERPROFILE") else {
-        return;
-    };
-    let dir = std::path::PathBuf::from(home)
-        .join(".mco")
-        .join("overture-quota");
     let read = |label: &str| {
         let (_, rest) = text.lines().find_map(|line| line.split_once(label))?;
         let mut fields = rest.split_whitespace();
@@ -194,6 +187,23 @@ pub(crate) fn cache_gemini_meter(profile: &str, text: &str) {
         five_hour,
         ..Quota::default()
     };
+    save_sample(id, value);
+}
+#[cfg(windows)]
+#[path = "quota_refresh.rs"]
+mod quota_refresh;
+#[cfg(windows)]
+pub(crate) fn start_refresh(app: tauri::AppHandle) {
+    quota_refresh::start(app)
+}
+fn save_sample(id: &str, value: Quota) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    let Some(home) = std::env::var_os("USERPROFILE") else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(home)
+        .join(".mco")
+        .join("overture-quota");
     let Ok(bytes) = serde_json::to_vec(&value) else {
         return;
     };

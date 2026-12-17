@@ -71,7 +71,7 @@ function WorkerQuotas({ overview }: { overview: Overview | null }) {
   if (!meters.length && !others.length) return null;
   return <section className="card machine" aria-labelledby="quota-title">
     <h2 id="quota-title">Worker quotas</h2>
-    <p>Local reset times &middot; Local readings update from terminal tabs. Shared rows count one allowance.</p>
+    <p>Local reset times &middot; Codex, Claude and Grok refresh every 15 minutes while Overture is running. Gemini updates from its terminal tabs. Shared workers use one allowance.</p>
     <ul className="machine-list">
       {meters.map(({ title, key, members, q }) => {
         if (key === "via-retrieval-beast") {

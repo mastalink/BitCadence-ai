@@ -315,7 +315,7 @@ const PROFILES: [&str; 9] = [
     "Gemini Studio 7",
     "Gemini Studio 8",
 ];
-fn executable(profile: &str) -> Option<PathBuf> {
+pub(crate) fn executable(profile: &str) -> Option<PathBuf> {
     // Windows PowerShell 5.1 cannot initialize .NET from an extended-length application path.
     let path = resolve(profile)?;
     let text = path.to_str()?;
@@ -440,7 +440,7 @@ fn capture_meter(pty: &Pty) -> String {
     meter_lines(&capture)
 }
 
-async fn check_runtime(clients: &crate::NativeClients) -> Result<(), String> {
+pub(crate) async fn check_runtime(clients: &crate::NativeClients) -> Result<(), String> {
     // Manual local terminals are usable on a standalone install. Respect a connected runtime stop.
     if let Ok(runtime) = &clients.runtime {
         use bcd_runtime_client::{RuntimeError, RuntimeState};
