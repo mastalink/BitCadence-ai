@@ -94,110 +94,125 @@
 </table>
 <p>Routes are addresses inside the app, not links that launch processes. Jobs and Approvals can also carry a job UUID. The desktop starts at Workspaces when no route is provided. Unknown or unavailable routes fall back to Now.</p>
 <h2 id="workspaces">Workspaces</h2>
-<p><strong>Starter:</strong> Open a folder, launch one agent, and ask it to explain a file without editing it.</p>
-<p><strong>Practice:</strong> Rename the tab by task; split with a second live session to compare output, then return to one pane.</p>
-<p><strong>Expert:</strong> A session belongs to the folder selected at launch. A switch of project does not stop other processes. The host retains up to 512 KiB per session and up to 12 sessions; old output can fall out of the buffer.</p>
+<p><strong>Grade 7</strong> Open a folder, launch one agent, and ask it to explain a file without editing it.</p>
+<p><strong>High school practice</strong> Rename the tab by task; split with a second live session to compare output, then return to one pane.</p>
+<p><strong>College and graduate level</strong> A session belongs to the folder selected at launch. A switch of project does not stop other processes. The host retains up to 512 KiB per session and up to 12 sessions; old output can fall out of the buffer.</p>
 <p><strong>If something goes wrong:</strong> If input pauses after a host timeout, reconnect and read output before repeating commands.</p>
 <p><strong>Save desk time:</strong> Use focus mode and Detach while waiting.</p>
 <p><a href="workspaces.html">Controls, keyboard details, and limits</a>.</p>
+<p><strong>PhD experiment</strong> Open two disposable folders containing different marker files. Switch tabs and verify that each session still reads only its intended marker. Record the working directory separately from the selected tab.</p>
 <h2 id="agents">Agents</h2>
-<p><strong>Starter:</strong> Find one running session and choose Open session.</p>
-<p><strong>Practice:</strong> Move between projects through All sessions instead of launching duplicate agents. Read output for ended sessions.</p>
-<p><strong>Expert:</strong> The catalog covers desktop-hosted sessions. It does not adopt fleet workers. Sign-out, restart, or host loss can end sessions. A familiar name is not proof of the same process.</p>
+<p><strong>Grade 7</strong> Find one running session and choose Open session.</p>
+<p><strong>High school practice</strong> Move between projects through All sessions instead of launching duplicate agents. Read output for ended sessions.</p>
+<p><strong>College and graduate level</strong> The catalog covers desktop-hosted sessions. It does not adopt fleet workers. Sign-out, restart, or host loss can end sessions. A familiar name is not proof of the same process.</p>
 <p><strong>If something goes wrong:</strong> If a prior session is unavailable, a fresh launch creates a new process; recover project state from files.</p>
 <p><strong>Save desk time:</strong> Reuse the running session instead of repeating setup.</p>
 <p><a href="agents.html">Controls, keyboard details, and limits</a>.</p>
+<p><strong>PhD experiment</strong> Detach and reconnect during numbered output. Compare the recovered sequence with the original log. Report any missing prefix separately from gaps within the retained buffer.</p>
 <h2 id="connections">Connections</h2>
-<p><strong>Starter:</strong> Read runtime health, board access, and local CLI availability separately.</p>
-<p><strong>Practice:</strong> Use Test gateway once, then compare its message with Machine and the board.</p>
-<p><strong>Expert:</strong> Runtime availability, gateway enrollment, and provider CLI login are separate prerequisites. A local workspace can work without gateway access. Enrollment scopes control board capabilities.</p>
+<p><strong>Grade 7</strong> Read runtime health, board access, and local CLI availability separately.</p>
+<p><strong>High school practice</strong> Use Test gateway once, then compare its message with Machine and the board.</p>
+<p><strong>College and graduate level</strong> Runtime availability, gateway enrollment, and provider CLI login are separate prerequisites. A local workspace can work without gateway access. Enrollment scopes control board capabilities.</p>
 <p><strong>If something goes wrong:</strong> Match not enrolled, signed out, denied, or unavailable to the troubleshooting table. Do not paste credentials into a terminal transcript.</p>
 <p><strong>Save desk time:</strong> Diagnose the failed layer before changing configuration.</p>
 <p><a href="connections.html">Controls, keyboard details, and limits</a>.</p>
+<p><strong>PhD experiment</strong> Simulate an offline gateway while the runtime is healthy in a test environment. Identify which controls still work locally. Check that reconnecting does not create another job.</p>
 <h2 id="now">Now</h2>
-<p><strong>Starter:</strong> Open the first item under What needs you.</p>
-<p><strong>Practice:</strong> Resolve one decision, refresh, and check what remains before switching projects.</p>
-<p><strong>Expert:</strong> Lists show up to 20 attention items and 20 running jobs. A plus sign indicates a limited read. Plugin or approval read failures must be resolved before treating the list as empty.</p>
+<p><strong>Grade 7</strong> Open the first item under What needs you.</p>
+<p><strong>High school practice</strong> Resolve one decision, refresh, and check what remains before switching projects.</p>
+<p><strong>College and graduate level</strong> Lists show up to 20 attention items and 20 running jobs. A plus sign indicates a limited read. Plugin or approval read failures must be resolved before treating the list as empty.</p>
 <p><strong>If something goes wrong:</strong> Use Commands → Refresh now or Connections → Test gateway.</p>
 <p><strong>Save desk time:</strong> Make this your brief supervision check instead of watching every terminal.</p>
 <p><a href="now.html">Controls, keyboard details, and limits</a>.</p>
+<p><strong>PhD experiment</strong> Create a pending job and a running job with no progress. After ten minutes, compare the attention list with their actual states. Neither warning should change ownership.</p>
 <h2 id="jobs">Jobs</h2>
-<p><strong>Starter:</strong> Search for a known title, open it, and read its status and result.</p>
-<p><strong>Practice:</strong> Filter Problems or Needs approval; choose a sort, then inspect assignment and event history. For a new job, state the desired result and completion check.</p>
-<p><strong>Expert:</strong> The board reads up to 500 recent jobs and shows 50 at a time. Search filters this read, not an unlimited archive. Operator enrollment and current status govern mutations; native confirmation precedes changes.</p>
+<p><strong>Grade 7</strong> Search for a known title, open it, and read its status and result.</p>
+<p><strong>High school practice</strong> Filter Problems or Needs approval; choose a sort, then inspect assignment and event history. For a new job, state the desired result and completion check.</p>
+<p><strong>College and graduate level</strong> The board reads up to 500 recent jobs and shows 50 at a time. Search filters this read, not an unlimited archive. Operator enrollment and current status govern mutations; native confirmation precedes changes.</p>
 <p><strong>If something goes wrong:</strong> If a deep-linked job is absent, check the broader web view. After a timeout inspect existing state before creating or retrying again.</p>
 <p><strong>Save desk time:</strong> Write acceptance criteria once; review the recorded result when work finishes.</p>
 <p><a href="jobs.html">Controls, keyboard details, and limits</a>.</p>
+<p><strong>PhD experiment</strong> Submit one inert request and disconnect after acceptance. Search for its ID before retrying. Count distinct IDs to detect accidental duplicate work.</p>
 <h2 id="approvals">Approvals</h2>
-<p><strong>Starter:</strong> Read the pinned request, its target, and its requested effect.</p>
-<p><strong>Practice:</strong> Approve or reject only the request you intend, complete Windows confirmation, and inspect the new state.</p>
-<p><strong>Expert:</strong> The selected request stays pinned across refreshes. A link only opens it. Gateway scope and current status are checked independently of the cached queue. Recent decisions show up to six decided jobs.</p>
+<p><strong>Grade 7</strong> Read the pinned request, its target, and its requested effect.</p>
+<p><strong>High school practice</strong> Approve or reject only the request you intend, complete Windows confirmation, and inspect the new state.</p>
+<p><strong>College and graduate level</strong> The selected request stays pinned across refreshes. A link only opens it. Gateway scope and current status are checked independently of the cached queue. Recent decisions show up to six decided jobs.</p>
 <p><strong>If something goes wrong:</strong> If the request is no longer waiting, read the notice and choose Show the next one. A stale list is not authority to act.</p>
 <p><strong>Save desk time:</strong> Handle a bounded batch of decisions rather than checking constantly.</p>
 <p><a href="approvals.html">Controls, keyboard details, and limits</a>.</p>
+<p><strong>PhD experiment</strong> On an isolated board, try the same decision twice. Check that only one transition releases work and that the actor is recorded. Repeat with a read-only identity.</p>
 <h2 id="activity">Activity</h2>
-<p><strong>Starter:</strong> Read the newest event and its timestamp.</p>
-<p><strong>Practice:</strong> Follow a known job through recent events, then inspect its actual result in Jobs.</p>
-<p><strong>Expert:</strong> This is a read-only feed of up to 200 gateway events. It is a bounded observation, not a complete forensic archive or proof that omitted events never occurred.</p>
+<p><strong>Grade 7</strong> Read the newest event and its timestamp.</p>
+<p><strong>High school practice</strong> Follow a known job through recent events, then inspect its actual result in Jobs.</p>
+<p><strong>College and graduate level</strong> This is a read-only feed of up to 200 gateway events. It is a bounded observation, not a complete forensic archive or proof that omitted events never occurred.</p>
 <p><strong>If something goes wrong:</strong> Read the problem card and use Refresh now. Preserve the exact error for diagnosis.</p>
 <p><strong>Save desk time:</strong> Use events to answer a specific question instead of watching a continuous feed.</p>
 <p><a href="activity.html">Controls, keyboard details, and limits</a>.</p>
+<p><strong>PhD experiment</strong> Compare the displayed order with the recorded UTC sequence after a reconnect. Distinguish replayed display rows from duplicate job transitions using event IDs.</p>
 <h2 id="governance">Governance</h2>
-<p><strong>Starter:</strong> Read one pending gate and one recent decision.</p>
-<p><strong>Practice:</strong> Compare who decided with the matching job history.</p>
-<p><strong>Expert:</strong> This desktop view summarizes gates and audit information. Standing grants and Score governance editing belong to the supported web or legacy console. It does not replace the Approvals decision screen.</p>
+<p><strong>Grade 7</strong> Read one pending gate and one recent decision.</p>
+<p><strong>High school practice</strong> Compare who decided with the matching job history.</p>
+<p><strong>College and graduate level</strong> This desktop view summarizes gates and audit information. Standing grants and Score governance editing belong to the supported web or legacy console. It does not replace the Approvals decision screen.</p>
 <p><strong>If something goes wrong:</strong> If you need to decide a request, open Approvals and verify its current state.</p>
 <p><strong>Save desk time:</strong> Review governance after a meaningful decision rather than reopening every detail.</p>
 <p><a href="governance.html">Controls, keyboard details, and limits</a>.</p>
+<p><strong>PhD experiment</strong> Compare two otherwise identical test jobs on opposite sides of a gate. Verify both the blocked action and a permitted control action.</p>
 <h2 id="portfolio">Portfolio</h2>
-<p><strong>Starter:</strong> Choose a project and read its milestone and queue summary.</p>
-<p><strong>Practice:</strong> Use flow flags to identify which project needs a closer look, then open its relevant jobs.</p>
-<p><strong>Expert:</strong> The report is read on entry and remounts on Refresh now. GPU running or waiting counts are reported when present. A project summary does not establish a specific job outcome.</p>
+<p><strong>Grade 7</strong> Choose a project and read its milestone and queue summary.</p>
+<p><strong>High school practice</strong> Use flow flags to identify which project needs a closer look, then open its relevant jobs.</p>
+<p><strong>College and graduate level</strong> The report is read on entry and remounts on Refresh now. GPU running or waiting counts are reported when present. A project summary does not establish a specific job outcome.</p>
 <p><strong>If something goes wrong:</strong> Refresh before diagnosing a mismatch and compare timestamps and job IDs.</p>
 <p><strong>Save desk time:</strong> Use the summary to choose the next project to inspect.</p>
 <p><a href="portfolio-helpers-schedules.html">Controls, keyboard details, and limits</a>.</p>
+<p><strong>PhD experiment</strong> Sample one job from each project. Compare the underlying status and update time with the aggregate before drawing conclusions from totals.</p>
 <h2 id="helpers">Helpers</h2>
-<p><strong>Starter:</strong> Read a helper’s health and reported problem.</p>
-<p><strong>Practice:</strong> Compare the helper report with job assignment and Machine worker presence.</p>
-<p><strong>Expert:</strong> Desktop provides a report. Adding or repairing a helper uses web or legacy controls. Provider connectivity, worker presence, and successful job completion are separate observations.</p>
+<p><strong>Grade 7</strong> Read a helper’s health and reported problem.</p>
+<p><strong>High school practice</strong> Compare the helper report with job assignment and Machine worker presence.</p>
+<p><strong>College and graduate level</strong> Desktop provides a report. Adding or repairing a helper uses web or legacy controls. Provider connectivity, worker presence, and successful job completion are separate observations.</p>
 <p><strong>If something goes wrong:</strong> Refresh the report; diagnose the exact helper or worker instead of starting duplicates.</p>
 <p><strong>Save desk time:</strong> Investigate only helpers tied to blocked work.</p>
 <p><a href="portfolio-helpers-schedules.html">Controls, keyboard details, and limits</a>.</p>
+<p><strong>PhD experiment</strong> Compare worker presence, lease ownership and actual results. Record false positives when a connected worker has no capacity.</p>
 <h2 id="schedules">Schedules</h2>
-<p><strong>Starter:</strong> Read the next planned occurrence and its timezone context.</p>
-<p><strong>Practice:</strong> Inspect the seven-day forecast and compare expected jobs with the board.</p>
-<p><strong>Expert:</strong> Desktop displays the schedule list and gateway forecast. Editing and calendar navigation are web or legacy capabilities. A forecast is not proof of execution.</p>
+<p><strong>Grade 7</strong> Read the next planned occurrence and its timezone context.</p>
+<p><strong>High school practice</strong> Inspect the seven-day forecast and compare expected jobs with the board.</p>
+<p><strong>College and graduate level</strong> Desktop displays the schedule list and gateway forecast. Editing and calendar navigation are web or legacy capabilities. A forecast is not proof of execution.</p>
 <p><strong>If something goes wrong:</strong> Refresh a stale view. Check the resulting job and history before assuming a scheduled run happened.</p>
 <p><strong>Save desk time:</strong> Use recurring tasks for well-defined work and inspect outcomes at planned intervals.</p>
 <p><a href="portfolio-helpers-schedules.html">Controls, keyboard details, and limits</a>.</p>
+<p><strong>PhD experiment</strong> In a disposable schedule, compare the next three expected UTC instants with local clock times around a daylight-saving change. Record skipped and repeated times.</p>
 <h2 id="plugins">Plugins</h2>
-<p><strong>Starter:</strong> Read a plugin’s identity, declared commands, and changed files.</p>
-<p><strong>Practice:</strong> Compare approved and current hashes before Approve, then complete the native confirmation. Pause a trusted plugin when needed.</p>
-<p><strong>Expert:</strong> Owner setup uses the native Windows credential store and plugin-owner.toml. Review grants are single use and last 30 seconds. Views render through the closed component format. Dangerous actions are refused.</p>
+<p><strong>Grade 7</strong> Read a plugin’s identity, declared commands, and changed files.</p>
+<p><strong>High school practice</strong> Compare approved and current hashes before Approve, then complete the native confirmation. Pause a trusted plugin when needed.</p>
+<p><strong>College and graduate level</strong> Owner setup uses the native Windows credential store and plugin-owner.toml. Review grants are single use and last 30 seconds. Views render through the closed component format. Dangerous actions are refused.</p>
 <p><strong>If something goes wrong:</strong> Credential unavailable, confirmation cancelled, and runtime refused require different recovery. Read Machine logs for a runtime refusal.</p>
 <p><strong>Save desk time:</strong> Approve a specific reviewed version; do not repeatedly reapprove an unexplained change.</p>
 <p><a href="plugins.html">Controls, keyboard details, and limits</a>.</p>
+<p><strong>PhD experiment</strong> Compare startup with the optional integration available and unavailable. Verify that unrelated local controls remain usable without granting more access.</p>
 <h2 id="machine">Machine</h2>
-<p><strong>Starter:</strong> Read runtime state, worker presence, quota freshness, and recent logs.</p>
-<p><strong>Practice:</strong> For a stopped enrolled worker, inspect Check setup and recovery. Review the proposed repair before confirming.</p>
-<p><strong>Expert:</strong> Local supervised processes and gateway board presence are separate evidence. Quota rows distinguish current and last reported values. A background-start handoff to Windows is not a returned worker. Runtime Stop does not kill interactive workspace tabs.</p>
+<p><strong>Grade 7</strong> Read runtime state, worker presence, quota freshness, and recent logs.</p>
+<p><strong>High school practice</strong> For a stopped enrolled worker, inspect Check setup and recovery. Review the proposed repair before confirming.</p>
+<p><strong>College and graduate level</strong> Local supervised processes and gateway board presence are separate evidence. Quota rows distinguish current and last reported values. A background-start handoff to Windows is not a returned worker. Runtime Stop does not kill interactive workspace tabs.</p>
 <p><strong>If something goes wrong:</strong> If presence is unavailable, fix the board read before declaring a worker missing. Use targeted recovery rather than broad restarts.</p>
 <p><strong>Save desk time:</strong> Use quota freshness and worker evidence to decide when intervention is necessary.</p>
 <p><a href="machine.html">Controls, keyboard details, and limits</a>.</p>
+<p><strong>PhD experiment</strong> Give two managed workers one remaining claim on a test board. Race their claims and restart the gateway. The ledger should show one reservation, and the losing job should remain pending.</p>
 <h2 id="cockpit">Cockpit</h2>
-<p><strong>Starter:</strong> If the tab is present, read the pane list before opening interactive input.</p>
-<p><strong>Practice:</strong> Choose a pane and inspect its last 200 lines. Use Ctrl+Shift+M to leave terminal input.</p>
-<p><strong>Expert:</strong> Availability follows absolute herdr path discovery. A missing pinned path hides the tab without fallback. Reading panes does not start a server. Leaving the screen ends the client while server panes keep running. Run a job shows the whole command in Windows confirmation.</p>
+<p><strong>Grade 7</strong> If the tab is present, read the pane list before opening interactive input.</p>
+<p><strong>High school practice</strong> Choose a pane and inspect its last 200 lines. Use Ctrl+Shift+M to leave terminal input.</p>
+<p><strong>College and graduate level</strong> Availability follows absolute herdr path discovery. A missing pinned path hides the tab without fallback. Reading panes does not start a server. Leaving the screen ends the client while server panes keep running. Run a job shows the whole command in Windows confirmation.</p>
 <p><strong>If something goes wrong:</strong> Fix the configured herdr path and refocus the window if the tab disappears. Duplicate pane labels are refused.</p>
 <p><strong>Save desk time:</strong> Use named panes for ongoing work; inspect output when needed.</p>
 <p><a href="cockpit.html">Controls, keyboard details, and limits</a>.</p>
+<p><strong>PhD experiment</strong> Detach the view while a test process prints numbered lines. Reconnect and verify that the process identity and output sequence are preserved within the buffer.</p>
 <h2 id="settings">Settings</h2>
-<p><strong>Starter:</strong> Choose readable wording and a comfortable theme.</p>
-<p><strong>Practice:</strong> Set tray behavior, enable notifications if useful, and send a test notification. Review whether app links should be enabled.</p>
-<p><strong>Expert:</strong> Deep links select screens only. Protocol and notification registration are per-user Windows settings. Shortcuts are customized in Workspaces, not here. Closing to tray and quitting have different effects from stopping agents.</p>
+<p><strong>Grade 7</strong> Choose readable wording and a comfortable theme.</p>
+<p><strong>High school practice</strong> Set tray behavior, enable notifications if useful, and send a test notification. Review whether app links should be enabled.</p>
+<p><strong>College and graduate level</strong> Deep links select screens only. Protocol and notification registration are per-user Windows settings. Shortcuts are customized in Workspaces, not here. Closing to tray and quitting have different effects from stopping agents.</p>
 <p><strong>If something goes wrong:</strong> Restart under the same Windows account if settings cannot be read. Turn link handling off before uninstalling.</p>
 <p><strong>Save desk time:</strong> Use plain wording, a consistent theme, and useful alerts to reduce scanning effort.</p>
 <p><a href="settings.html">Controls, keyboard details, and limits</a>.</p>
+<p><strong>PhD experiment</strong> Change one preference, restart the test desktop and compare the saved value. Check that an unrelated setting and job ownership stay unchanged.</p>
 <h2 id="web-session-routes-ask-and-score-live">Web-session routes: Ask and Score Live</h2>
 <p><code>#/ask</code> and <code>#/score-live/&lt;run-id&gt;</code> require a web session and are hidden from desktop navigation. Ask turns a request into a proposed plan; read the steps before authorizing the work. Score Live follows a run, not every terminal session. A draft plan has not executed. Use the <a href="/wiki/Ask.html">Ask guide</a>, <a href="/wiki/Score-live.html">Live Score guide</a>, and <a href="/wiki/scores-and-autonomy.html">Score contracts</a> for progression from a small request to governed autonomy. If these routes take you to Now, verify that you are in the signed-in web build and that the run ID is valid.</p>
 <h2 id="controls-that-cross-several-screens">Controls that cross several screens</h2>

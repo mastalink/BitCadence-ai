@@ -8,15 +8,21 @@ Think of this as a short list of helpers with a hard limit. Pick the named worke
 
 Example owner configuration: **named pool only, 24 managed claims, $0 new spend**. Existing included subscriptions are accounted for separately. A $0 new-spend limit does not mean that subscriptions are free, or that the UI has measured your actual provider bill.
 
+## What the limits cover
+
+Machine displays the daily totals. Your local gateway administrator sets the worker list and limits in `overture-policy.json` beside the local database. Only listed workers in the default organization are metered. The gateway reserves the larger of the configured worker amount and the job's declared `input_payload.max_cost_cents` at claim time. A claim uses its reservation even if the job later fails. A fresh attempt needs a new reservation.
+
+The gateway cannot see an undeclared provider charge. Enable only included plans or workers with their own enforced cost ceilings. Set billing limits at the provider too. When a limit is reached, existing leases can finish and new claims wait. Manual work outside the board is separate.
+
 ## Before you step away
 
-1. Open **Now**, then **Before you step away**. Read the proposed pool and limits.
+1. Open **Now**, then **Before you step away**. Read the checklist, then choose **Dispatch and quotas** to open Machine.
 2. Verify that local Overture and its gateway support the flow. Confirm the owner configuration is present.
 3. Check that every eligible worker is in the named pool. A visible worker outside that pool is not implicitly authorized.
 4. Read the managed-claim cap and reserved-spend cap. In the example, stop at 24 claims and permit no new spending.
 5. Review which tasks are approved for equivalent reassignment and which depend on a particular worker or identity.
 6. Inspect existing work. Leave active leases with their current owners.
-7. Confirm only the bounded plan you intend. If compatibility, ownership, or required evidence is missing, resolve it before relying on unattended work.
+7. Check **Approvals** for decisions that require you. If compatibility, ownership, or required evidence is missing, resolve it before relying on unattended work.
 
 ## Everyday: understand Machine while you are away
 

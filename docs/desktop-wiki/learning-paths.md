@@ -2,7 +2,7 @@
 
 You do not need to know how agents work to begin. An **agent** is an AI program that can work in a folder. A **job** is a recorded request on the shared board. A local terminal session and a board job have separate lives.
 
-## Starter: one useful result in 15 minutes
+## Grade 7 / Get your first answer in 15 minutes
 
 1. Read [first launch](quick-start.md). Open one folder you trust.
 2. Launch one installed agent. Read the Windows confirmation before accepting.
@@ -12,7 +12,7 @@ You do not need to know how agents work to begin. An **agent** is an AI program 
 
 Success means you can find your project, understand the answer, and return to the same session. A running tab alone does not prove a task is complete.
 
-## Everyday: finish work with fewer interruptions
+## High school / Finish work with fewer interruptions
 
 1. Give one task with an outcome: “Find why the settings form fails; show a small fix and the check that proves it.”
 2. Keep related tabs in one project. Rename them by purpose, such as “fix” and “review.”
@@ -21,15 +21,21 @@ Success means you can find your project, understand the answer, and return to th
 5. Save a [layout](layouts.md). Detach when waiting. Return through Agents or Commands.
 6. If the task is on the board, inspect its result and event history in [Jobs](jobs.md).
 
-## Advanced: supervise several projects
+## College / Supervise several projects
 
 Use [Portfolio](portfolio-helpers-schedules.md) for project flow, [Now](now.md) for decisions, and [Machine](machine.md) for local runtime evidence. Use [fleet guidance](fleet.md) to distinguish interactive agents from supervised workers. Match a reported problem to one job ID, one worker, and one timestamp before taking action. A healthy process and a completed result answer different questions.
 
-## Expert and research: reason from evidence
+## Graduate level / Reason from evidence
 
 Treat the UI as an observation of several systems, each with a refresh time and limited read size. The [route walkthroughs](route-walkthroughs.md) describe these limits. A missing row does not prove no work exists; an approval queue failure does not prove there is nothing to approve. After a timeout, inspect the existing request before resubmitting. After a reconnect, inspect replayed output before repeating a command.
 
 For an incident, record the route, exact message, source/build version, timestamp, job or session ID, scope of the read, and the smallest reproduction. Compare transport behavior in [Desktop vs web](desktop-vs-web.md). Keep credentials out of reports. Use the [complete CLI reference](/wiki/mco-cli-reference.html) for exact command syntax rather than guessing flags.
+
+## PhD / Test a claim about reliability
+
+Try the [screen-by-screen experiments](route-walkthroughs.md) on a disposable board. Start with the same small task twice. In the second run, change one condition, such as a delayed approval. Predict the event sequence first. Record the job ID, UTC time, worker, lease history, terminal state and independent output check. A completed status alone cannot establish correctness.
+
+For a larger comparison, randomly alternate configurations on equivalent tasks. Report duplicate claims, missing results, median time to completion, long-tail delay and human interventions per verified result. Count timeouts and preserve unfinished trials. Record provider limits and model versions so a quota reset does not masquerade as an improvement.
 
 ## Preview 6: work while you step away
 
