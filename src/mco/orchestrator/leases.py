@@ -160,12 +160,20 @@ def acquire_lease(db: Any, job_id: str, owner: str, *, ttl_seconds: int = DEFAUL
     now = _now()
     if not job or job.get('status') != PENDING or not available_to_lease(job, now=now) or _paused(db):
         return None
+    from . import overture
+    cfg = overture.policy(db)
+    if cfg is not None and job.get('target_agent_id') and job['target_agent_id'] != owner:
+        return None
+    if not overture.allowed(db, job, owner, cfg, reserve=True):
+        return None
     updates = {'status': LEASED, 'leased_by_instance_id': owner,
         'started_at': now.isoformat(), 'completed_at': None, 'lease_id': uuid.uuid4().hex,
         'lease_epoch': int(job.get('lease_epoch') or 0) + 1,
         'lease_incarnation': store_incarnation(db),
         'lease_expires_at': (now + timedelta(seconds=max(1, ttl_seconds))).isoformat()}
     rows = db.table('agent_jobs').update(updates).eq('id', str(job_id)).eq('status', PENDING).execute().data
+    if not rows and cfg and owner in cfg["workers"]:
+        raise LeaseError("Managed claim changed before reservation committed")
     return _lease(rows[0]) if rows else None
 
 def is_expired(job: dict, *, now: datetime | None = None, ttl_seconds: int = DEFAULT_TTL_SECONDS) -> bool:

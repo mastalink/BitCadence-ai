@@ -52,3 +52,26 @@ The dispatcher reads existing local quota files. It uses the smaller of the week
 Build the UI before compiling the desktop. Use the signed-in board and operator enrollment checks in README.md. The release monitor consumes the existing local OpenShell snapshot when configured. The monitor does not install the sandbox or start a release.
 
 Use `scripts/Install-OverturePreview.ps1` for an offline executable replacement. Supply the installation directory, candidate path, expected SHA-256 from the build receipt and installed SHA-256. The script refuses an active desktop or workspace host, preserves the previous executable beside the target, and leaves shortcuts, credentials, gateway and runtime alone. Use the saved backup as the candidate with the hashes reversed to roll back while idle.
+
+## Overture Preview 6
+
+The local gateway and desktop have separate responsibilities. Use a matching build of each. In dispatch.json set `recover_unleased` to true for one automatic recovery. The original ID and completed terminal are checked after 120 seconds. An existing lease, a previous attempt with a lease, a hold, a missing host record or uncertain startup prevents replay. Files in runs preserve launch evidence across restarts. Never remove those records to force a retry.
+
+For the embedded SQLite gateway only, create overture-policy.json beside local.db. Keep both files private to the service account and replace configuration files atomically. Example for two included subscription workers on the same Windows host
+
+```json
+{
+  "desktop": "C:/AI/BitCadence/Overture",
+  "daily_jobs": 24,
+  "daily_cents": 0,
+  "workers": {"agy-studio-7": 0, "agy-studio-5": 0},
+  "pools": {"antigravity": ["agy-studio-7","agy-studio-5"]},
+  "meters": {}
+}
+```
+
+The named workers share one UTC allowance for the default organization. The gateway reserves the larger of the configured per-attempt amount in cents and input_payload.max_cost_cents. An attempt with a lease consumes the reservation even on failure. Configure a conservative upper bound and a separate hard provider limit. These counters cannot intercept provider overages, CLI calls outside the board or undeclared charges. A zero worker amount is appropriate only when usage is included. Unlisted identities are outside this policy. Removing the file disables the policy.
+
+The gateway evaluates the authenticated inbox and rechecks inside the local lease transaction. Machine shows totals after the ledger initializes. Quota files use the worker name unless meters maps it to a shared provider key. The delivery watchdog can move a never-leased job once when a fresh meter reports zero, or while a credible exhausted window remains in force. Only group interchangeable, enabled, locally enrolled workers with equivalent access. A named assignment inside a pool permits substitution. Set input_payload.no_reroute to true for a fixed identity. Approval-bound jobs, active work, dependencies and protected gates stay in place. With no eligible peer, work waits. A quota indication alone cannot justify replaying work.
+
+Run the fast gateway suite with `python -m pytest tests/test_overture.py tests/test_leases.py tests/test_delivery_watchdog.py` from the source root.

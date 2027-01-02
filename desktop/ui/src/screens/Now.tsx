@@ -28,11 +28,15 @@ export function Now({ board, tone, transport, plugins }: ScreenProps & { plugins
   return (
     <>
       {loaded && <section className="mission" aria-label="Recent board snapshot">
-        <header><strong>Overture / Preview 5</strong>
+        <header><strong>Overture / Preview 6</strong>
           <span>{failure ? "Last known jobs" : "Recent jobs"}</span></header>
         <dl>{metrics.map(([label, states]) => <div key={label}>
           <dt>{label}</dt><dd>{jobs.filter(job => states.some(state => state === job.status)).length}</dd>
         </div>)}</dl>
+        <details><summary>Before you step away</summary>
+          <p>Review pending approvals. Check holds and limits under Machine. Jobs keep running while the desktop stays online. Return to Activity to see what changed.</p>
+          <a href="#/activity">See recent activity</a>
+        </details>
         <nav aria-label="Workforce shortcuts">
           <a href="#/jobs">Open jobs</a>
           <a href="#/approvals">Review approvals</a>

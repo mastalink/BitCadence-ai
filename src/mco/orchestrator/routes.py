@@ -847,7 +847,8 @@ def _pending_for_agent(db_client, role: str, instance_id, agent: dict) -> list:
             continue
         filtered.append(job)
     filtered.sort(key=lambda j: (-_job_priority(j), j.get("created_at") or ""))
-    return filtered
+    from .overture import inbox
+    return inbox(db_client, filtered, agent["instance_id"])
 
 
 @router.get("/pending")

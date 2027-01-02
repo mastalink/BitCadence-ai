@@ -241,6 +241,8 @@ def sweep(
     busy: Optional[set] = None
 
     jobs = db.table("agent_jobs").select("*").eq("status", "pending").execute().data or []
+    from . import overture
+    guard = overture.policy(db)
     for job in jobs:
         if job.get("archived"):
             continue
@@ -248,6 +250,12 @@ def sweep(
         if clock is not None and clock > now:
             continue
         job_id = job.get("id")
+        if guard and job.get("target_agent_id") in guard["workers"]:
+            moved = overture.redirect(db, job, guard, now.timestamp())
+            if moved:
+                result.rerouted.append(job_id)
+                result.broadcasts.append(("job_pending", moved))
+                continue
         clock, since, reroutes = _delivery_state(
             clock, get_events(db, job_id), deferred_until=_parse_ts(job.get("not_before")),
         )
@@ -296,7 +304,9 @@ def sweep(
         target_id = None
         reason = None
         same_host_only = bool(pinned) and not cross_host
-        if _identity_bound(job):
+        if guard and pinned in guard["workers"]:
+            reason = "managed worker awaiting dispatch or allowance"
+        elif _identity_bound(job):
             reason = "job is identity-bound (no_reroute or shepherd gate)"
         elif reroutes >= max_reroutes:
             reason = f"reroute limit reached ({max_reroutes})"

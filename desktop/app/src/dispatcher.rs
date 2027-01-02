@@ -47,6 +47,8 @@ struct Config {
     enabled: Vec<String>,
     hold: Vec<String>,
     #[serde(default)]
+    recover_unleased: bool,
+    #[serde(default)]
     cost_rank: std::collections::HashMap<String, u16>,
 }
 fn config(root: &Path) -> Option<Config> {
@@ -114,6 +116,14 @@ struct Job {
     target_agent_id: Option<String>,
     #[serde(default)]
     priority: i64,
+    #[serde(default)]
+    lease_epoch: Option<u64>,
+    #[serde(default)]
+    leased_by_instance_id: Option<String>,
+    #[serde(default)]
+    started_at: Option<String>,
+    #[serde(default)]
+    lease_id: Option<String>,
     created_at: String,
 }
 fn matches(j: &Job, role: &str, id: &str) -> bool {
@@ -176,6 +186,8 @@ fn first_pending(rows: &[serde_json::Value], expected: &str) -> bool {
 pub(crate) struct DispatchView {
     paused: bool,
     slots: u8,
+    recovery: bool,
+    budget: Option<[u64; 4]>,
     total: usize,
     pending: Vec<(String, String, &'static str)>,
 }
@@ -183,6 +195,23 @@ pub(crate) struct DispatchView {
 // Read-only local diagnostics. Never return job contents, tokens, or arbitrary paths.
 pub(crate) fn configured() -> bool {
     dir().is_some_and(|root| root.join("dispatch.json").is_file())
+}
+
+fn budget(home: &Path) -> Option<[u64; 4]> {
+    let policy: serde_json::Value =
+        serde_json::from_slice(&fs::read(home.join("overture-policy.json")).ok()?).ok()?;
+    let db = rusqlite::Connection::open_with_flags(
+        home.join("local.db"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .ok()?;
+    let (jobs,cents):(u64,u64)=db.query_row("SELECT count(*),coalesce(sum(cents),0) FROM overture_reservations WHERE day=date('now')",[],|r|Ok((r.get(0)?,r.get(1)?))).ok()?;
+    Some([
+        jobs,
+        policy.get("daily_jobs")?.as_u64()?,
+        cents,
+        policy.get("daily_cents")?.as_u64()?,
+    ])
 }
 
 pub(crate) fn overview(visible: Vec<bcd_gateway::Job>) -> Option<DispatchView> {
@@ -250,6 +279,8 @@ pub(crate) fn overview(visible: Vec<bcd_gateway::Job>) -> Option<DispatchView> {
         ));
     }
     Some(DispatchView {
+        budget: budget(&home),
+        recovery: c.recover_unleased,
         paused: root.join("pause").exists()
             || !legacy_off(&home)
             || c.enabled.is_empty()
@@ -263,6 +294,61 @@ pub(crate) fn overview(visible: Vec<bcd_gateway::Job>) -> Option<DispatchView> {
 fn busy(jobs: &[Job], c: &Config, role: &str, id: &str) -> bool {
     jobs.iter()
         .any(|x| matches(x, role, id) && (x.status != "pending" || c.hold.contains(&x.id)))
+}
+
+fn never_started(j: &Job) -> bool {
+    j.status == "pending"
+        && j.lease_epoch.unwrap_or(0) == 0
+        && j.leased_by_instance_id.is_none()
+        && j.lease_id.is_none()
+        && j.started_at.is_none()
+}
+
+// A successful host start gets a second marker. Ambiguous launches and legacy receipts
+// can never be replayed automatically. A job may recover once across restarts.
+async fn recover(root: &Path, home: &Path, j: &Job, receipt: &Path) -> bool {
+    let confirmed = receipt.with_extension("confirmed");
+    let used = receipt.with_extension("recovered");
+    if !never_started(j)
+        || used.exists()
+        || !confirmed.exists()
+        || !receipt
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|m| m.elapsed().ok())
+            .is_some_and(|age| age.as_secs() >= 120)
+    {
+        return false;
+    }
+    let Ok(label) = fs::read_to_string(receipt) else {
+        return false;
+    };
+    let id = label.trim();
+    if !LANES
+        .iter()
+        .any(|&(role, w)| w == id && j.target_agent_role == role)
+        || !agents::ended_worker(&j.id, id).await
+    {
+        return false;
+    }
+    if root.join("pause").exists()
+        || !config(root).is_some_and(|c| c.recover_unleased && !c.hold.contains(&j.id))
+        || !queue(home).is_some_and(|rows| rows.iter().any(|r| r.id == j.id && never_started(r)))
+    {
+        return false;
+    }
+    if fs::hard_link(receipt, &used).is_err()
+        || fs::remove_file(confirmed).is_err()
+        || fs::remove_file(receipt).is_err()
+    {
+        return false;
+    }
+    log(
+        root,
+        &format!("rearmed unleased {} after confirmed exit {id}", j.id),
+    );
+    true
 }
 
 async fn tick(
@@ -303,6 +389,9 @@ async fn tick(
         };
         let receipt = root.join("runs").join(uuid.to_string());
         if receipt.exists() {
+            if c.recover_unleased {
+                recover(root, home, j, &receipt).await;
+            }
             continue;
         }
         for &(role, id) in &lanes {
@@ -374,7 +463,10 @@ async fn tick(
             )
             .await
             {
-                Ok(true) => log(root, &format!("dispatched {uuid} {id}")),
+                Ok(true) => {
+                    let _ = fs::write(receipt.with_extension("confirmed"), b"started");
+                    log(root, &format!("dispatched {uuid} {id}"));
+                }
                 Ok(false) => {
                     let _ = fs::remove_file(receipt);
                 }
@@ -618,8 +710,18 @@ mod tests {
             target_agent_role: "claude".into(),
             target_agent_id: Some("claude-desktop".into()),
             priority: 0,
+            lease_epoch: None,
+            leased_by_instance_id: None,
+            started_at: None,
+            lease_id: None,
             created_at: String::new(),
         };
+        assert!(never_started(&j));
+        j.lease_epoch = Some(1);
+        assert!(!never_started(&j));
+        j.lease_epoch = None;
+        j.lease_id = Some("proof".into());
+        assert!(!never_started(&j));
         assert!(!matches(&j, "claude", "claude-code"));
         j.target_agent_id = None;
         assert!(matches(&j, "claude", "claude-code"));

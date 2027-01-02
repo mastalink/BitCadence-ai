@@ -27,7 +27,7 @@ export type Quota = {
   checked: number; weekly: Limit | null; five_hour: Limit | null; unavailable: boolean;
 };
 export type Overview = {
-  dispatch?: { paused: boolean; slots: number; total: number; pending: [string, string, "held" | "receipt" | "external" | "quota" | "busy" | "pending"][] } | null;
+  dispatch?: { recovery?: boolean; budget?: [number, number, number, number] | null; paused: boolean; slots: number; total: number; pending: [string, string, "held" | "receipt" | "external" | "quota" | "busy" | "pending"][] } | null;
   board_workers?: string[];
   board_states?: Record<string, "working" | "standby" | "out_of_quota" | "broken" | "offline" | "unknown">;
   quotas?: Record<string, Quota>;

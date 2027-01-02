@@ -573,6 +573,13 @@ pub async fn agent_start(
     .await
     .map(Some)
 }
+pub async fn ended_worker(id: &str, worker: &str) -> bool {
+    let Ok(Reply::Sessions(list)) = pipe::call(Request::List).await else { return false };
+    let profile = format!("Worker - {worker}");
+    list.iter().any(|s| s.id == id && s.profile == profile && s.ended)
+        && !list.iter().any(|s| s.profile == profile && !s.ended)
+}
+
 pub async fn dispatch(id: &str, worker: &str, limit: u8) -> Result<bool,String> {
     let profile = format!("Worker - {worker}");
     let exe = executable(&profile).ok_or("Worker unavailable")?;

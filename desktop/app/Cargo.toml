@@ -1,6 +1,6 @@
 [package]
 name = "bitcadence-desktop"
-version = "3.0.0-preview.5"
+version = "3.0.0-preview.6"
 edition.workspace = true
 publish.workspace = true
 

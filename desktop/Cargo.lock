@@ -373,7 +373,7 @@ checksum = "72503af1e72be411d74ca45cd6b309878fcb35354e252fc2a3a8bda3a97082a0"
 
 [[package]]
 name = "bitcadence-desktop"
-version = "3.0.0-preview.5"
+version = "3.0.0-preview.6"
 dependencies = [
  "bcd-cockpit",
  "bcd-gateway",

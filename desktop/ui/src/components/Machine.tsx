@@ -22,6 +22,8 @@ function LocalDispatch({ view }: { view: NonNullable<Overview["dispatch"]> }) {
   return <section className="card machine" aria-labelledby="dispatch-title">
     <h2 id="dispatch-title">Local dispatch <span className="count">{view.total} pending</span></h2>
     <p>{view.paused ? "Local dispatch is paused." : "Configured for up to " + view.slots + (view.slots === 1 ? " worker." : " workers.")} The local queue includes remote assignments.</p>
+    <p>Automatic recovery {view.recovery ? "on. One retry after a confirmed exit before pickup." : "off."}</p>
+    {view.budget ? <p>Today (UTC) &middot; {view.budget[0]} of {view.budget[1]} managed claims &middot; ${(view.budget[2]/100).toFixed(2)} reserved of ${(view.budget[3]/100).toFixed(2)}. {view.budget[0] >= view.budget[1] ? "Daily limit reached. Pending jobs wait until midnight UTC." : "Reservations are estimates."}</p> : <p>Budget counters unavailable.</p>}
     {view.pending.length > 0 && <ul className="list">{view.pending.map(([id, target, reason]) =>
       <li className="item" key={id}><a href={"#/jobs/" + id}>
         <strong>{target || "Any eligible worker"}</strong> <code>{id.slice(0, 8)}</code>
