@@ -83,3 +83,19 @@ def test_daily_count(setup):
     db._conn.execute("update overture_reservations set day='2000-01-01'")
     db._conn.commit()
     assert acquire_lease(db,"2","b")
+
+
+def test_studio_cooldown_without_an_interactive_quota_prompt(tmp_path):
+    from datetime import datetime
+    folder = tmp_path / "agy-workers/logs"
+    folder.mkdir(parents=True)
+    log = folder / "agy-studio-7.log"
+    now = int(time.time())
+    stamp = datetime.fromtimestamp(now).strftime("%Y-%m-%dT%H:%M:%S")
+    sample = "wake: run start\nQuota reached. Resets in 1h3m12s\n" + stamp + " run end rc=3\n"
+    log.write_bytes(sample.encode("utf-16-le"))
+    assert o.exhausted(tmp_path,"agy-studio-7",now+1)
+    assert not o.exhausted(tmp_path,"agy-studio-7",now+4000)
+    assert not o.worker_cooldown(tmp_path,"agy-studio-7",now+5,now+4)
+    log.write_text(sample+"wake: run start\n"+stamp+" run end rc=0\n")
+    assert not o.exhausted(tmp_path,"agy-studio-7",now+5)

@@ -2,6 +2,7 @@
 not an invoice. No new permissions, provider calls or Windows processes.
 """
 import json
+import re
 import time
 from pathlib import Path
 from datetime import datetime, timezone
@@ -33,6 +34,30 @@ def policy(db):
     return cfg
 
 
+def worker_cooldown(home, meter, now, latest=0):
+    """Read only the last local Studio exit. No prompt, CLI or account access."""
+    if not re.fullmatch(r"agy-studio-[5-8]", meter):
+        return False
+    try:
+        with (home / "agy-workers" / "logs" / (meter + ".log")).open("rb") as log:
+            log.seek(max(0, log.seek(0, 2) - 65536))
+            tail = log.read(65536).replace(b"\x00", b"").decode("utf8", "replace")
+        run = tail.rsplit("wake: run start", 1)[-1]
+        end = re.search(r"(?m)^([0-9T:-]{19}) run end rc=3\s*\Z", run)
+        if not end or "quota reached" not in run.lower():
+            return False
+        stamp = datetime.strptime(end[1], "%Y-%m-%dT%H:%M:%S").timestamp()
+        if not latest <= stamp <= now:
+            return False
+        duration = re.search(r"Resets in (?:(\d{1,3})h)?(?:(\d{1,3})m)?(?:(\d{1,3})s)?\b", run, re.I)
+        if not duration:
+            return False
+        seconds = sum(int(n or 0)*unit for n,unit in zip(duration.groups(), (3600,60,1)))
+        return 0 < seconds <= 604800 and now < stamp + seconds + 15
+    except (OSError, OverflowError, ValueError):
+        return False
+
+
 def exhausted(home, meter, now):
     rows = []
     for name in ("overture-quota", "gemini-quota"):
@@ -42,6 +67,8 @@ def exhausted(home, meter, now):
                 rows.append(q)
         except (OSError, ValueError):
             pass
+    if worker_cooldown(home, meter, now, max((row["checked"] for row in rows), default=0)):
+        return True
     if not rows:
         return False
     q = max(rows, key=lambda x: x["checked"])
