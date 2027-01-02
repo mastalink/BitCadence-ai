@@ -31,6 +31,10 @@ Treat the UI as an observation of several systems, each with a refresh time and 
 
 For an incident, record the route, exact message, source/build version, timestamp, job or session ID, scope of the read, and the smallest reproduction. Compare transport behavior in [Desktop vs web](desktop-vs-web.md). Keep credentials out of reports. Use the [complete CLI reference](/wiki/mco-cli-reference.html) for exact command syntax rather than guessing flags.
 
+## Preview 6: work while you step away
+
+Use the [autonomous-work guide](autonomous-work.md) for **Now → Before you step away**, named pools, UTC managed claims, reserved cents, quota exhaustion, and evidence-bound recovery. It explains the example limit of 24 claims and $0 new spend separately from included subscriptions.
+
 ## Use the keyboard comfortably
 
 Outside a terminal, **Ctrl+K** opens Commands. In a terminal, use **Ctrl+Shift+P** by default. Type a page or action, use arrows, then Enter. Esc closes the palette. **Ctrl+Shift+M** leaves terminal input so you can reach pane controls. Tab and Shift+Tab move between regular controls. Change workspace bindings in **Shortcuts** when defaults clash with your tools.

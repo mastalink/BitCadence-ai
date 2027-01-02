@@ -20,6 +20,10 @@ Start with the small steps. Move to the deeper sections when you need more contr
 
 If Workspaces is missing, you are in the web console (`/console`), not the desktop.
 
+## Preview 6 autonomous work
+
+[Before you step away](autonomous-work.md) explains the compatible-gateway and owner-configuration requirements, bounded named pools, managed claims, spend reservations, equivalent siblings, and the single evidence-bound recovery. Earlier preview references below remain scoped to those versions.
+
 ## Quick start
 
 1. [Install, first run, and unsigned-preview limits](unsigned-preview.md)

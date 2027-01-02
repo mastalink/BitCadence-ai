@@ -1,0 +1,81 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Preview 6: prepare work before you step away · BitCadence Help</title><meta name="description" content="Step-by-step BitCadence instructions, command reference and troubleshooting.">
+<link rel="stylesheet" href="../wiki.css"><script src="../wiki.js" defer></script>
+<link rel="canonical" href="https://bitcadence.ai/wiki/desktop/autonomous-work.html"></head><body>
+<a class="skip" href="#content">Skip to guide</a><header><a class="brand" href="../index.html"><span class="mark" aria-hidden="true">╱</span>BitCadence <span class="help">Help</span></a><button id="menu" aria-expanded="false" aria-controls="sidebar">Guides</button><button id="search-open" class="search-open" aria-label="Search guides and commands">Search guides & commands <kbd>⌘ K</kbd></button><a class="product-link" href="https://bitcadence.ai/">Product ↗</a></header>
+<div class="layout"><nav id="sidebar" aria-label="Help topics"><div class="nav-group"><h2>Start here</h2><a href="../index.html">Help home</a><a href="../quick-start.html">From installed to your first result</a><a href="../install-first-run.html">Install &amp; First Run</a><a href="../everyday-commands.html">Everyday commands (start here)</a><a href="../connecting-console.html">Connecting the Console &amp; Demo Mode</a><a href="../desktop-app-and-tray.html">Desktop Manager, Installer &amp; System Tray</a></div><div class="nav-group"><h2>Get work done</h2><a href="../Console-home.html">Console Home</a><a href="../Ask.html">Ask for something</a><a href="../Connect-an-AI.html">Connect an AI</a><a href="../Helpers.html">Helpers</a><a href="../job-board-and-tasks.html">Job Board &amp; Managing Tasks</a><a href="../projects-dashboard.html">Projects Dashboard</a><a href="../Approvals.html">Approvals</a><a href="../Schedules.html">Schedules</a><a href="../Score-live.html">Live Score</a></div><div class="nav-group"><h2>Learn the system</h2><a href="../drumline-memory.html">Drumline Memory (Shared Context)</a><a href="../drumline-agent-exchange.html">Drumline Agent Exchange</a><a href="../scores-and-autonomy.html">Autonomous Scores &amp; Conductor</a><a href="../standing-score-grants.html">Standing Score grants (local authority store)</a><a href="../jev-routing.html">Jev routing and its limits</a><a href="../workflows-and-flow-control.html">Workflow Files</a></div><div class="nav-group"><h2>Manage your setup</h2><a href="../Settings.html">Settings</a><a href="../settings-and-configuration.html">Settings &amp; Configuration</a><a href="../agent-fleet-and-presence.html">Helpers &amp; Presence</a><a href="../workers-and-daemon-listening.html">Workers &amp; Background Daemon Listening</a><a href="../scheduling-and-loops.html">Scheduling &amp; Recurring Loops</a><a href="../services-and-fleet.html">OS Services &amp; Fleet Configuration</a><a href="../sidecars-and-fleet-daemons.html">Sidecars &amp; Autonomous Fleet Daemons</a><a href="../approvals-and-governance.html">Approvals &amp; Governance</a></div><div class="nav-group"><h2>Reference & product review</h2><a href="../mco-cli-reference.html">All CLI commands</a><a href="../gui-reference.html">Every screen &amp; control</a><a href="../coverage.html">Coverage &amp; verification</a><a href="../UX-REVIEW.html">Usability review</a></div><details class="nav-group" open><summary>Desktop walkthroughs</summary><a href="../desktop/activity.html">Activity</a><a href="../desktop/agents.html">Agents</a><a href="../desktop/approvals.html">Approvals</a><a href="../desktop/autonomous-work.html" aria-current="page">Preview 6: prepare work before you step away</a><a href="../desktop/cockpit.html">Cockpit</a><a href="../desktop/commands-and-shortcuts.html">Commands and keyboard</a><a href="../desktop/connections.html">Connections</a><a href="../desktop/coverage.html">Coverage checklist</a><a href="../desktop/desktop-vs-web.html">Desktop vs web</a><a href="../desktop/fleet.html">Fleet vs local terminals</a><a href="../desktop/git-changes.html">Changes (Git)</a><a href="../desktop/governance.html">Governance</a><a href="../desktop/index.html">Desktop: learn, practice, and master your workspace</a><a href="../desktop/jobs.html">Jobs</a><a href="../desktop/layouts.html">Layouts</a><a href="../desktop/learning-paths.html">Choose your learning path</a><a href="../desktop/machine.html">Machine</a><a href="../desktop/notifications.html">Notifications (Alerts)</a><a href="../desktop/now.html">Now</a><a href="../desktop/plugins.html">Plugins</a><a href="../desktop/portfolio-helpers-schedules.html">Portfolio, Helpers, Schedules</a><a href="../desktop/quick-start.html">Quick start</a><a href="../desktop/route-walkthroughs.html">Every desktop route: starter to expert</a><a href="../desktop/settings.html">Settings</a><a href="../desktop/troubleshooting.html">Troubleshooting</a><a href="../desktop/unsigned-preview.html">Unsigned Preview 4 limits</a><a href="../desktop/workspaces.html">Workspaces</a></details><details class="nav-group"><summary>More guides</summary><a href="../jev-provider-setup.html">Jev decision-provider contract</a><a href="../overview-dashboard.html">Home (Overview)</a><a href="../phone-layout-audit.html">Phone layout acceptance — November 16, 2026</a></details></nav><main id="content"><div class="breadcrumb">BITCADENCE / USER GUIDE</div><article><h1 id="preview-6-prepare-work-before-you-step-away">Preview 6: prepare work before you step away</h1>
+<p>Use <strong>Now → Before you step away</strong> to review a bounded plan for local Overture. This guide describes the Preview 6 autonomous-work contract. It requires a compatible gateway and explicit owner configuration. Earlier preview guides describe their own features; installing an older version does not add this flow.</p>
+<h2 id="starter-decide-exactly-what-may-happen">Starter: decide exactly what may happen</h2>
+<p>Think of this as a short list of helpers with a hard limit. Pick the named workers allowed to take the work, the number of managed claims, and the amount of new spending allowed. A claim is permission to attempt one unit of managed work. It is not proof that the task finished.</p>
+<p>Example owner configuration: <strong>named pool only, 24 managed claims, $0 new spend</strong>. Existing included subscriptions are accounted for separately. A $0 new-spend limit does not mean that subscriptions are free, or that the UI has measured your actual provider bill.</p>
+<h2 id="before-you-step-away">Before you step away</h2>
+<ol>
+<li>Open <strong>Now</strong>, then <strong>Before you step away</strong>. Read the proposed pool and limits.</li>
+<li>Verify that local Overture and its gateway support the flow. Confirm the owner configuration is present.</li>
+<li>Check that every eligible worker is in the named pool. A visible worker outside that pool is not implicitly authorized.</li>
+<li>Read the managed-claim cap and reserved-spend cap. In the example, stop at 24 claims and permit no new spending.</li>
+<li>Review which tasks are approved for equivalent reassignment and which depend on a particular worker or identity.</li>
+<li>Inspect existing work. Leave active leases with their current owners.</li>
+<li>Confirm only the bounded plan you intend. If compatibility, ownership, or required evidence is missing, resolve it before relying on unattended work.</li>
+</ol>
+<h2 id="everyday-understand-machine-while-you-are-away">Everyday: understand Machine while you are away</h2>
+<p>Machine reports the <strong>UTC managed claim count</strong> and <strong>reserved cents</strong>. These are control and reservation measurements. They are not actual billing, subscription usage, or proof that a provider charged you. UTC can cross midnight at a different local time. Read the UTC reporting window before comparing counts across a day boundary.</p>
+<p>When you return, compare the plan with claims, worker state, and job results. A reserved amount may differ from what a provider ultimately bills. Use the provider's own billing record for actual charges.</p>
+<h2 id="advanced-quota-exhaustion-and-equivalent-siblings">Advanced: quota exhaustion and equivalent siblings</h2>
+<p>If one worker has exhausted its quota, reassignment may target an <strong>equivalent, approved sibling</strong> within the named pool. The replacement must fit the task's existing authorization and capabilities. Similar model names alone do not establish equivalence.</p>
+<p>Never move an active lease. Never move identity-bound work, such as a task authorized for one specific account or worker identity. An exhausted quota does not authorize a broader pool, a paid substitute, a new grant, or a change in task scope. If there is no eligible sibling, leave the work waiting for its owner.</p>
+<h2 id="expert-one-evidence-bound-recovery">Expert: one evidence-bound recovery</h2>
+<p>A recovery is allowed <strong>once</strong>, after <strong>120 seconds</strong>, only when all required evidence agrees:</p>
+<ul>
+<li>The matching terminal has exited.</li>
+<li>Prior host-launch proof identifies that same attempt.</li>
+<li>The attempt was <strong>never leased</strong>.</li>
+</ul>
+<p>A silent terminal, missing UI row, slow provider, or connection failure does not meet these conditions by itself. Match attempt identity and host evidence before deciding. If the attempt was leased at any point, do not use this recovery path. Do not repeat recovery after the single allowed attempt.</p>
+<h2 id="diagnose-before-changing-the-plan">Diagnose before changing the plan</h2>
+<table>
+<thead>
+<tr>
+<th>What you see</th>
+<th>What to establish</th>
+<th>Next step</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pool has no eligible worker</td>
+<td>Quota and approved equivalence within the named pool</td>
+<td>Wait when no approved sibling qualifies</td>
+</tr>
+<tr>
+<td>Machine shows reserved cents</td>
+<td>Reservation window and configured cap</td>
+<td>Compare actual charges in the provider billing record</td>
+</tr>
+<tr>
+<td>Claims changed after local midnight</td>
+<td>UTC accounting window</td>
+<td>Compare the same UTC period</td>
+</tr>
+<tr>
+<td>Worker looks quiet</td>
+<td>Terminal exit, matching launch evidence, and lease history</td>
+<td>Preserve ownership unless every recovery condition is met</td>
+</tr>
+<tr>
+<td>Plan controls are absent</td>
+<td>Installed version, gateway compatibility, owner configuration</td>
+<td>Use supported version guidance; do not infer unattended readiness</td>
+</tr>
+<tr>
+<td>A task is still active</td>
+<td>Current lease holder and job history</td>
+<td>Keep the active lease with its owner</td>
+</tr>
+</tbody>
+</table>
+<h2 id="reduce-desk-time-without-losing-the-thread">Reduce desk time without losing the thread</h2>
+<p>Write a clear outcome and completion check before leaving. Keep the pool small and explicit. Use the bounded plan to avoid watching terminals, then review recorded results when you return. Treat claims, reservations, leases, and completed results as separate facts.</p>
+<p>Related: <a href="now.html">Now</a>, <a href="machine.html">Machine</a>, <a href="jobs.html">Jobs</a>, <a href="fleet.html">Fleet</a>, and <a href="unsigned-preview.html">earlier preview limits</a>.</p>
+</article><footer><a href="../index.html">Help home</a><span>Instructions checked against source · November 2026</span><a href="#content">Back to top ↑</a></footer></main><aside aria-label="On this page"><b>On this page</b><a href="#starter-decide-exactly-what-may-happen">Starter: decide exactly what may happen</a><a href="#before-you-step-away">Before you step away</a><a href="#everyday-understand-machine-while-you-are-away">Everyday: understand Machine while you are away</a><a href="#advanced-quota-exhaustion-and-equivalent-siblings">Advanced: quota exhaustion and equivalent siblings</a><a href="#expert-one-evidence-bound-recovery">Expert: one evidence-bound recovery</a><a href="#diagnose-before-changing-the-plan">Diagnose before changing the plan</a><a href="#reduce-desk-time-without-losing-the-thread">Reduce desk time without losing the thread</a></aside></div>
+<dialog id="search-dialog"><div class="search-bar"><input id="search" type="search" placeholder="What would you like to do?" aria-label="Search guides and commands" autocomplete="off"><button id="search-close" aria-label="Close search">Esc</button></div><div id="search-status" role="status">Type a task, command or feature.</div><div id="search-results"></div></dialog><div id="announcement" class="sr-only" role="status"></div></body></html>
