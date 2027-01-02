@@ -29,6 +29,8 @@ mod agents {
         agent_stop
     );
 }
+#[cfg(windows)]
+mod dispatcher;
 mod budgets;
 mod cockpit;
 mod confirm;
@@ -71,6 +73,74 @@ async fn runtime_status(
         .await
 }
 
+/// Read-only projection emitted by the OpenShell sidecar. Missing or malformed snapshots stay unavailable.
+#[tauri::command]
+fn openshell_snapshot(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    let path = app
+        .path()
+        .home_dir()
+        .map_err(|e| e.to_string())?
+        .join(".bitcadence")
+        .join("openshell.json");
+    let bytes =
+        std::fs::read(path).map_err(|_| "OpenShell snapshot is not available yet".to_string())?;
+    if bytes.len() > 256 * 1024 {
+        return Err("OpenShell snapshot is too large".into());
+    }
+    let value: serde_json::Value =
+        serde_json::from_slice(&bytes).map_err(|_| "OpenShell snapshot is invalid".to_string())?;
+    if !value.get("updated_at").and_then(|v| v.as_str()).is_some()
+        || !value.get("events").and_then(|v| v.as_array()).is_some()
+    {
+        return Err("OpenShell snapshot has an unsupported shape".into());
+    }
+    Ok(value)
+}
+
+/// Minimal, read-only release view. Only fields intended for the release monitor cross IPC.
+#[tauri::command]
+fn openshell_release_snapshot(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    let path = app.path().home_dir().map_err(|e| e.to_string())?.join(".bitcadence").join("openshell.json");
+    let bytes = std::fs::read(path).map_err(|_| "OpenShell release snapshot is not available yet".to_string())?;
+    if bytes.len() > 256 * 1024 { return Err("OpenShell snapshot is too large".into()); }
+    let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| "OpenShell snapshot is invalid".to_string())?;
+    let release = value.get("release").ok_or_else(|| "OpenShell release snapshot is not available yet".to_string())?;
+    let updated_at = value.get("updated_at").and_then(|v| v.as_str()).unwrap_or("");
+    let id = release.get("id").and_then(|v| v.as_str()).ok_or("Release id is missing")?;
+    let sha256 = release.get("sha256").and_then(|v| v.as_str()).ok_or("Release hash is missing")?;
+    let artifact = release.get("artifact").and_then(|v| v.as_str()).ok_or("Release artifact is missing")?;
+    let profiles = release.get("profiles").and_then(|v| v.as_array()).ok_or("Release profiles are missing")?;
+    let events = release.get("events").and_then(|v| v.as_array()).ok_or("Release events are missing")?;
+    let profiles: Vec<serde_json::Value> = profiles.iter().filter_map(|profile| {
+        let role = profile.get("role")?.as_str()?;
+        if !["Foreman", "Builder", "Reviewer", "Delivery"].contains(&role) { return None; }
+        Some(serde_json::json!({
+            "role": role,
+            "sandbox": profile.get("sandbox").and_then(|v| v.as_str()).unwrap_or("—"),
+            "policy": profile.get("policy").and_then(|v| v.as_str()).unwrap_or("—"),
+            "status": profile.get("status").and_then(|v| v.as_str()).unwrap_or("unknown"),
+            "detail": profile.get("detail").and_then(|v| v.as_str()).unwrap_or("No detail reported")
+        }))
+    }).collect();
+    let events: Vec<&str> = events.iter().filter_map(|v| v.as_str()).rev().take(8).collect::<Vec<_>>().into_iter().rev().collect();
+    Ok(serde_json::json!({ "updated_at": updated_at, "id": id, "sha256": sha256, "artifact": artifact, "profiles": profiles, "events": events }))
+}
+
+#[tauri::command]
+fn open_release_monitor() -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::process::Command::new(std::env::current_exe().map_err(|e| e.to_string())?)
+            .arg("--release-monitor").creation_flags(CREATE_NO_WINDOW).spawn()
+            .map_err(|e| format!("Could not open release monitor: {e}"))?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    { Err("Release monitor requires Windows".into()) }
+}
+
 impl NativeClients {
     fn gateway(&self) -> Result<&Gateway, GatewayError> {
         self.gateway.as_ref().map_err(|error| *error)
@@ -79,7 +149,7 @@ impl NativeClients {
 
 #[tauri::command]
 async fn gateway_operator(clients: tauri::State<'_, NativeClients>) -> Result<bool, GatewayError> {
-    Ok(clients.gateway()?.operator_ready())
+    Ok(clients.gateway()?.operator_ready().await)
 }
 
 #[tauri::command]
@@ -267,6 +337,25 @@ fn main() {
         .is_some_and(|args| args == ["--self-test", "--budgets"]);
     let self_test = budget_test || (args.len() == 2 && args[1] == "--self-test");
     let launch_route = shell::link_from_args(&args);
+    let mut context = tauri::generate_context!();
+    let release_monitor = args.iter().any(|arg| arg == "--release-monitor");
+    if release_monitor {
+        for win in &mut context.config_mut().app.windows {
+            win.title = "OpenShell Release Monitor".into();
+            win.width = 1200.0;
+            win.height = 720.0;
+            win.min_width = Some(960.0);
+            win.min_height = Some(600.0);
+            win.visible = true;
+            win.focus = false;
+        }
+        let isolated = tauri::Builder::default()
+            .append_invoke_initialization_script("if (window === window.top) window.__releaseMonitor = true;")
+            .invoke_handler(tauri::generate_handler![openshell_release_snapshot])
+            .run(context);
+        if let Err(error) = isolated { eprintln!("Release monitor startup failed: {error}"); std::process::exit(1); }
+        return;
+    }
     let mut builder = tauri::Builder::default();
     if !self_test {
         // First plugin: a second launch (including a deep link) hands over to the running window and exits.
@@ -282,7 +371,6 @@ fn main() {
             }
         }));
     }
-    let mut context = tauri::generate_context!();
     if args.get(1).is_some_and(|s| s == "--background-switch") {
         // Optional desktop upgrade handoff when the old idle host already expired.
         // Only fixed read-only meters may resume. Never launch an interactive shell.
@@ -353,6 +441,24 @@ fn main() {
             #[cfg(windows)]
             if !self_test {
                 machine::start_refresh(app.handle().clone());
+                dispatcher::start(app.handle().clone());
+                #[cfg(windows)]
+                {
+                    use std::os::windows::process::CommandExt;
+                    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                    let installed = std::path::Path::new(r"C:\AI\BitCadence\Overture\BitCadence-Overture.exe");
+                    if std::env::current_exe().ok().as_deref() == Some(installed) {
+                        let helper = installed.with_file_name("BitCadence-OpenShell.exe");
+                        if helper.is_file() {
+                            if let Err(error) = std::process::Command::new(helper)
+                                .creation_flags(CREATE_NO_WINDOW)
+                                .spawn()
+                            {
+                                eprintln!("OpenShell helper unavailable: {error}");
+                            }
+                        }
+                    }
+                }
             }
             if self_test {
                 let handle = app.handle().clone();
@@ -373,6 +479,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             report_first_paint,
             runtime_status,
+            openshell_snapshot,
+            openshell_release_snapshot,
+            open_release_monitor,
             machine::machine_overview,
             machine::machine_inventory,
             worker_setup::worker_setup_plan,

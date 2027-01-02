@@ -5,8 +5,11 @@ import { App } from "./App";
 import { FirstRun, shouldShowFirstRun } from "./components/FirstRun";
 import { applyStoredTheme } from "./prefs";
 import { desktopTransport } from "./transport/desktop";
+import { ReleaseMonitor } from "./components/ReleaseMonitor";
 import "./style.css";
 import "./desktop.css";
+
+declare global { interface Window { __releaseMonitor?: boolean } }
 
 // Loaded only when the screen opens; the web build never includes it.
 const Studio = lazy(() => import("./screens/Studio"));
@@ -15,7 +18,7 @@ const Cockpit = lazy(() => import("./screens/Cockpit"));
 applyStoredTheme();
 
 let report: Promise<boolean> | undefined;
-if (isTauri() && PerformanceObserver.supportedEntryTypes.includes("paint")) {
+if (isTauri() && !window.__releaseMonitor && PerformanceObserver.supportedEntryTypes.includes("paint")) {
   let resolve: (installed: boolean) => void;
   report = new Promise((done) => { resolve = done; });
   // The root is empty until React renders. Observe the browser's first contentful paint.
@@ -59,4 +62,4 @@ function Desktop() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<Desktop />);
+createRoot(document.getElementById("root")!).render(window.__releaseMonitor ? <ReleaseMonitor /> : <Desktop />);

@@ -34,7 +34,7 @@ use windows_sys::Win32::{
             CreateProcessW, DeleteProcThreadAttributeList, InitializeProcThreadAttributeList,
             TerminateProcess, UpdateProcThreadAttribute, WaitForSingleObject,
             EXTENDED_STARTUPINFO_PRESENT, PROCESS_INFORMATION, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE,
-            STARTF_USESTDHANDLES, STARTUPINFOEXW,
+            STARTF_USESTDHANDLES, STARTF_USESHOWWINDOW, STARTUPINFOEXW,
         },
     },
 };
@@ -199,6 +199,11 @@ fn start(
     startup.StartupInfo.cb = mem::size_of::<STARTUPINFOEXW>() as u32;
     // Invalid standard handles keep the child from using ours when they are redirected.
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    // Unattended worker shells stay on ConPTY. Keep interactive workspaces unchanged.
+    if args.starts_with(&["-NoLogo", "-NoProfile", "-NonInteractive"]) {
+        startup.StartupInfo.dwFlags |= STARTF_USESHOWWINDOW;
+        startup.StartupInfo.wShowWindow = 0; // SW_HIDE
+    }
     startup.StartupInfo.hStdInput = INVALID_HANDLE_VALUE;
     startup.StartupInfo.hStdOutput = INVALID_HANDLE_VALUE;
     startup.StartupInfo.hStdError = INVALID_HANDLE_VALUE;
@@ -317,6 +322,13 @@ impl Pty {
     /// Only workspace sessions get a private kill-on-close job. Herdr owns its own server.
     pub fn workspace(exe: &Path, folder: &Path) -> Result<Self, CockpitError> {
         Self::launch(exe, &[], 100, 30, Some(folder), None)
+    }
+
+    /// Non-interactive worker runner. Arguments are passed as separate values without a command string.
+    pub fn worker(exe: &Path, script: &Path, worker: &str) -> Result<Self, CockpitError> {
+        let path = script.to_str().ok_or(CockpitError::Failed)?;
+        Self::launch(exe, &["-NoLogo","-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",path,worker],
+            110, 32, Some(script.parent().ok_or(CockpitError::Failed)?), None)
     }
 
     pub fn gemini_usage(folder: &Path, slot: u8) -> Result<Self, CockpitError> {

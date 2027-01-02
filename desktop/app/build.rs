@@ -3,6 +3,9 @@ fn main() {
         tauri_build::AppManifest::new().commands(&[
             "report_first_paint",
             "runtime_status",
+            "openshell_snapshot",
+            "openshell_release_snapshot",
+            "open_release_monitor",
             "machine_overview",
             "machine_inventory",
             "worker_setup_plan",

@@ -73,7 +73,7 @@ export function DesktopJobForm({ board, transport, job }: Props) {
     void send({ kind: "create", id: createAttempt.current.id, ...draft });
   }
 
-  if (!ready) return ready === false && <p className="note">Enroll a desktop operator for this gateway to manage jobs here.</p>;
+  if (!ready) return ready === false && <p className="note">Operator access is unavailable. Check the gateway connection. Enroll a desktop operator or renew the existing credential to manage jobs here.</p>;
   return (
     <div className="decisions">
       {!job && !open && <button className="button primary" type="button" onClick={() => setOpen(true)}>New job</button>}

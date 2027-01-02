@@ -1,6 +1,6 @@
 {
   "productName": "BitCadence Desktop",
-  "version": "0.1.0",
+  "version": "3.0.0-preview.5",
   "identifier": "org.bitcadence.desktop",
   "build": {
     "frontendDist": "../ui/dist"

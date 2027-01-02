@@ -81,11 +81,42 @@ impl JobAction {
     }
 }
 
+fn operator_status(code: u16) -> bool {
+    matches!(code, 200..=299)
+}
+
+#[cfg(test)]
+#[test]
+fn revoked_operator_is_not_ready() {
+    assert!(!operator_status(401));
+    assert!(!operator_status(503));
+    assert!(!operator_status(302));
+    assert!(operator_status(200));
+    assert!(!operator_status(403));
+}
+
 impl Gateway {
-    pub fn operator_ready(&self) -> bool {
-        credentials::read()
-            .and_then(|board| credentials::operator(&board))
-            .is_ok()
+    pub async fn operator_ready(&self) -> bool {
+        let Ok(operator) = credentials::read().and_then(|board| credentials::operator(&board))
+        else {
+            return false;
+        };
+        let Ok(mut url) = endpoint(&operator.origin, "GET", JOBS) else {
+            return false;
+        };
+        // A saved operator can be revoked while the read-only board stays healthy.
+        // This operator must read job snapshots before submission. Each action
+        // still requires its own server-side scope and native confirmation.
+        url.query_pairs_mut()
+            .append_pair("compact", "true")
+            .append_pair("limit", "1");
+        self.http
+            .get(url)
+            .timeout(super::READ_TIMEOUT)
+            .bearer_auth(&operator.token)
+            .send()
+            .await
+            .is_ok_and(|reply| operator_status(reply.status().as_u16()))
     }
 
     pub async fn job(&self, id: &str) -> Result<Job, GatewayError> {

@@ -24,8 +24,8 @@ test("preferences survive bad or unavailable storage", () => {
     setItem: (key: string, value: string) => void memory.set(key, value),
   };
   expect(loadPrefs(store)).toEqual(DEFAULT_PREFS);
-  savePrefs({ theme: "dark", tone: "expert", closeToTray: true }, store);
-  expect(loadPrefs(store)).toEqual({ theme: "dark", tone: "expert", closeToTray: true });
+  savePrefs({ theme: "dark", tone: "expert", closeToTray: true, openShellPanel: true }, store);
+  expect(loadPrefs(store)).toEqual({ theme: "dark", tone: "expert", closeToTray: true, openShellPanel: true });
   for (const junk of ["{", "null", '{"theme":"pink","tone":1,"closeToTray":"yes"}']) {
     expect(loadPrefs({ ...store, getItem: () => junk })).toEqual(DEFAULT_PREFS);
   }

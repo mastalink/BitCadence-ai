@@ -15,6 +15,15 @@ export async function readRuntime(): Promise<Connection> {
   }
 }
 
+export type OpenShellSnapshot = {
+  updated_at: string; sandbox?: unknown; policy?: unknown; foreman?: unknown; job?: unknown; status?: unknown; events: string[];
+};
+export const readOpenShellSnapshot = () => invoke<OpenShellSnapshot>("openshell_snapshot");
+export type ReleaseProfile = { role: string; sandbox: string; policy: string; status: string; detail: string };
+export type OpenShellRelease = { updated_at: string; id: string; sha256: string; artifact: string; profiles: ReleaseProfile[]; events: string[] };
+export const readOpenShellRelease = () => invoke<OpenShellRelease>("openshell_release_snapshot");
+export const openReleaseMonitor = () => invoke<void>("open_release_monitor");
+
 /** Resolves with null when nothing asked to navigate during the native wait. */
 export async function nextNavigation(): Promise<Route | null> {
   const route = await invoke<{ page: unknown; job_id: string | null } | null>("next_navigation");

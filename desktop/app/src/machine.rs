@@ -140,6 +140,65 @@ fn worker_quotas() -> HashMap<String, Quota> {
     .collect()
 }
 
+#[cfg(windows)]
+pub(crate) fn dispatch_capacity(now: u64) -> HashMap<String, u8> {
+    worker_quotas()
+        .into_iter()
+        .filter_map(|(key, q)| capacity(&q, now).map(|remaining| (key, remaining)))
+        .collect()
+}
+
+#[cfg(windows)]
+fn capacity(q: &Quota, now: u64) -> Option<u8> {
+    let age = now.checked_sub(q.checked)?;
+    if q.unavailable || q.checked == 0 {
+        return None;
+    }
+    [q.five_hour.as_ref(), q.weekly.as_ref()]
+        .into_iter()
+        .flatten()
+        .filter(|limit| limit.remaining <= 100 && limit.reset.is_none_or(|at| at > now))
+        .filter(|limit| {
+            age <= 900
+                || (limit.remaining == 0
+                    && limit
+                        .reset
+                        .is_some_and(|at| at.saturating_sub(q.checked) <= 8 * 86400))
+        })
+        .map(|limit| limit.remaining)
+        .min()
+}
+
+#[cfg(all(windows, test))]
+mod capacity_tests {
+    use super::*;
+    #[test]
+    fn capacity_expires_and_respects_both_windows() {
+        let mut q = Quota {
+            checked: 100,
+            five_hour: Some(Limit {
+                reported: true,
+                remaining: 87,
+                reset: None,
+            }),
+            weekly: Some(Limit {
+                reported: true,
+                remaining: 0,
+                reset: Some(200),
+            }),
+            ..Default::default()
+        };
+        assert_eq!(capacity(&q, 99), None);
+        assert_eq!(capacity(&q, 101), Some(0));
+        assert_eq!(capacity(&q, 200), Some(87));
+        assert_eq!(capacity(&q, 1001), None);
+        q.weekly.as_mut().unwrap().reset = Some(1200);
+        assert_eq!(capacity(&q, 1001), Some(0));
+        q.unavailable = true;
+        assert_eq!(capacity(&q, 200), None);
+    }
+}
+
 // Only the native, fixed Gemini quota reader can write these counters.
 pub(crate) fn cache_gemini_meter(profile: &str, text: &str) {
     use time::{format_description::well_known::Rfc3339, OffsetDateTime};
@@ -223,6 +282,8 @@ fn save_sample(id: &str, value: Quota) {
 
 #[derive(Serialize)]
 pub struct Overview {
+    #[cfg(windows)]
+    dispatch: Option<crate::dispatcher::DispatchView>,
     board_workers: Vec<String>,
     board_states: HashMap<String, WorkerBoardState>,
     quotas: HashMap<String, Quota>,
@@ -290,7 +351,26 @@ pub async fn machine_overview(clients: State<'_, NativeClients>) -> Result<Overv
             quotas.insert(id, reading);
         }
     }
+    #[cfg(windows)]
+    let dispatch = if board_error.is_none() && crate::dispatcher::configured() {
+        match clients.gateway() {
+            Ok(gateway) => match gateway.jobs().await {
+                Ok(visible) => {
+                    tokio::task::spawn_blocking(move || crate::dispatcher::overview(visible))
+                        .await
+                        .ok()
+                        .flatten()
+                }
+                Err(_) => None,
+            },
+            Err(_) => None,
+        }
+    } else {
+        None
+    };
     Ok(Overview {
+        #[cfg(windows)]
+        dispatch,
         board_workers,
         board_states,
         quotas,

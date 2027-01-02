@@ -1,9 +1,9 @@
 export type Theme = "system" | "light" | "dark";
 export type Tone = "plain" | "expert";
 /** Non-sensitive display choices only. Credentials never reach the webview. */
-export type Prefs = { theme: Theme; tone: Tone; closeToTray: boolean };
+export type Prefs = { theme: Theme; tone: Tone; closeToTray: boolean; openShellPanel: boolean };
 
-export const DEFAULT_PREFS: Prefs = { theme: "system", tone: "plain", closeToTray: false };
+export const DEFAULT_PREFS: Prefs = { theme: "system", tone: "plain", closeToTray: false, openShellPanel: true };
 const KEY = "bitcadence.desktop.prefs";
 
 type Store = Pick<Storage, "getItem" | "setItem">;
@@ -15,9 +15,19 @@ export function loadPrefs(store?: Store): Prefs {
       theme: saved?.theme === "light" || saved?.theme === "dark" ? saved.theme : "system",
       tone: saved?.tone === "expert" ? "expert" : "plain",
       closeToTray: saved?.closeToTray === true,
+      openShellPanel: typeof saved?.openShellPanel === "boolean" ? saved.openShellPanel : true,
     };
   } catch {
     return DEFAULT_PREFS;
+  }
+}
+
+export function hasOpenShellChoice(store?: Store): boolean {
+  try {
+    const saved = JSON.parse((store ?? localStorage).getItem(KEY) ?? "{}") as Partial<Prefs> | null;
+    return typeof saved?.openShellPanel === "boolean";
+  } catch {
+    return false;
   }
 }
 

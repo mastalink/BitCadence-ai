@@ -5,6 +5,9 @@
   "permissions": [
     "allow-report-first-paint",
     "allow-runtime-status",
+    "allow-openshell-snapshot",
+    "allow-openshell-release-snapshot",
+    "allow-open-release-monitor",
     "allow-machine-overview",
     "allow-machine-inventory",
     "allow-worker-setup-plan",

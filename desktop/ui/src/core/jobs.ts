@@ -72,6 +72,11 @@ export function selectJobs(jobs: Job[], view: { filter: FilterId; query: string;
 export const STALL_MINUTES = 10;
 export type HomeState = "Needs you" | "Stuck" | "Done" | "Stopped" | "Waiting" | "Working";
 
+export function overdue(job: Job, now = Date.now()) {
+  const last = jobTime(job);
+  return job.status === "pending" && last > 0 && now - last >= STALL_MINUTES * 60_000;
+}
+
 export function homeState(job: Job, now = Date.now()): HomeState {
   if (job.status === "needs_approval" || job.status === "waiting_on_gate") return "Needs you";
   if (["failed", "halted", "rejected"].includes(job.status)) return "Stuck";
@@ -98,6 +103,9 @@ const LINES: Record<string, string> = {
 };
 
 export function homeLine(job: Job, now = Date.now()): string {
+  if (overdue(job, now)) {
+    return "No queue update for at least " + STALL_MINUTES + " minutes. Check " + (job.target_agent_id || job.target_agent_role || "the assignment") + " before retrying.";
+  }
   if (homeState(job, now) === "Stuck" && ["leased", "in_progress"].includes(job.status)) {
     return `No sign of life for ${STALL_MINUTES} minutes. Check on the helper.`;
   }
@@ -110,7 +118,7 @@ export type Group = { key: string; title: string; jobs: Job[]; current: Job };
 export function homeGroups(jobs: Job[], now = Date.now()): { attention: Job[]; running: Group[] } {
   const needsYou = (job: Job) => Number(homeState(job, now) === "Needs you");
   const attention = jobs
-    .filter((job) => ["Needs you", "Stuck"].includes(homeState(job, now)))
+    .filter((job) => overdue(job, now) || ["Needs you", "Stuck"].includes(homeState(job, now)))
     .sort((a, b) => needsYou(b) - needsYou(a) || jobTime(b) - jobTime(a));
   const groups = new Map<string, Job[]>();
   for (const job of jobs) {

@@ -9,6 +9,28 @@ import { desktop } from "../native";
 import { COPY } from "../copy";
 import type { Tone } from "../prefs";
 
+const reasons = {
+  held: "On hold. Automatic dispatch is disabled for this job.",
+  receipt: "Launch already recorded. Check the session before retrying.",
+  external: "No enabled local worker matches. Check the remote worker or assignment.",
+  quota: "All matching workers are out of quota. Dispatch rechecks automatically.",
+  busy: "Matching workers have active work or a protected hold.",
+  pending: "Awaiting the gateway and local launch checks.",
+};
+
+function LocalDispatch({ view }: { view: NonNullable<Overview["dispatch"]> }) {
+  return <section className="card machine" aria-labelledby="dispatch-title">
+    <h2 id="dispatch-title">Local dispatch <span className="count">{view.total} pending</span></h2>
+    <p>{view.paused ? "Local dispatch is paused." : "Configured for up to " + view.slots + (view.slots === 1 ? " worker." : " workers.")} The local queue includes remote assignments.</p>
+    {view.pending.length > 0 && <ul className="list">{view.pending.map(([id, target, reason]) =>
+      <li className="item" key={id}><a href={"#/jobs/" + id}>
+        <strong>{target || "Any eligible worker"}</strong> <code>{id.slice(0, 8)}</code>
+        <span className="line">{reasons[reason]}</span>
+      </a></li>)}</ul>}
+    {view.total > view.pending.length && <p>{view.total - view.pending.length} more pending jobs.</p>}
+  </section>;
+}
+
 const POLL_MS = 5_000;
 const availability = {
   online: "Online",
@@ -327,6 +349,7 @@ export function Machine({ tone }: { tone: Tone }) {
         </div>
         {feedback && <p role="status">{feedback}</p>}
       </section>
+      {overview?.dispatch && <LocalDispatch view={overview.dispatch} />}
       <WorkerQuotas overview={overview} />
       <Workers overview={overview} />
       <section className="card machine" aria-labelledby="machine-logs">

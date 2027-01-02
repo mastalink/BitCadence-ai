@@ -40,10 +40,9 @@ test("isolation allows only the typed shell commands", () => {
 
 test("every command the app registers is covered by the hook and the capability", () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-  const registered = /generate_handler!\[([\s\S]*?)\]/.exec(read("../../app/src/main.rs"))![1]
-    .split(",")
-    .map((name) => name.trim().split("::").at(-1) ?? "")
-    .filter(Boolean);
+  const registered = [...read("../../app/src/main.rs").matchAll(/generate_handler!\[([\s\S]*?)\]/g)]
+    .flatMap(([, commands]) => commands.split(",").map((name) => name.trim().split("::").at(-1) ?? ""))
+    .filter((name, index, all) => Boolean(name) && all.indexOf(name) === index);
   const hook = read("../../app/isolation/validate.js");
   const capability = JSON.parse(read("../../app/capabilities/main.json")) as { permissions: string[] };
   const build = read("../../app/build.rs");
@@ -58,7 +57,7 @@ test("every command the app registers is covered by the hook and the capability"
 test("isolation allows only argument-free native reads", () => {
   const validate = loadIsolation();
   const reads = [
-    "runtime_status", "gateway_jobs", "gateway_approvals", "gateway_events", "gateway_next_event",
+    "runtime_status", "openshell_snapshot", "openshell_release_snapshot", "open_release_monitor", "gateway_jobs", "gateway_approvals", "gateway_events", "gateway_next_event",
     "gateway_portfolio", "gateway_helpers", "gateway_schedules", "gateway_schedule_calendar",
     "next_navigation", "integration_status", "plugin_list",
   ];

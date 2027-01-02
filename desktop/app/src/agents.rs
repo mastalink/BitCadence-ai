@@ -220,13 +220,22 @@ impl Host {
                 exe,
             } => {
                 let mut sessions = self.sessions.lock().unwrap();
-                if let Some(old) = sessions.iter().find(|s| s.info.id == id) {
+                let mut retry = None;
+                if let Some((index, old)) = sessions.iter().enumerate().find(|(_, s)| s.info.id == id) {
                     if old.info.profile != profile || old.info.folder != folder {
                         return Err("Launch ID already used".into());
                     }
-                    return Ok(Reply::Started(old.snapshot()));
+                    let prior = old.snapshot();
+                    if !prior.ended || crate::dispatcher::worker(&profile).is_none() {
+                        return Ok(Reply::Started(prior));
+                    }
+                    // The dispatcher has issued another attempt for this job. Retain
+                    // its previous terminal until the replacement actually starts.
+                    retry = Some(index);
                 }
-                let evict = if sessions.len() >= 12 {
+                let evict = if retry.is_some() {
+                    retry
+                } else if sessions.len() >= 12 {
                     let oldest = sessions
                         .iter()
                         .position(|s| s.snapshot().ended)
@@ -244,6 +253,12 @@ impl Host {
                         Path::new(&folder),
                         id[14..].parse().map_err(|_| "Unknown profile")?,
                     ),
+                    _ if crate::dispatcher::worker(&profile).is_some() => {
+                        let worker = crate::dispatcher::worker(&profile).unwrap();
+                        let script = crate::dispatcher::runner().ok_or("Worker runner missing")?;
+                        if script.parent() != Some(Path::new(&folder)) { return Err("Invalid worker directory".into()); }
+                        Pty::worker(&exe, &script, worker)
+                    }
                     _ => Pty::workspace(&exe, Path::new(&folder)),
                 }
                 .map_err(|_| {
@@ -326,6 +341,9 @@ pub(crate) fn executable(profile: &str) -> Option<PathBuf> {
     Some(PathBuf::from(plain))
 }
 fn resolve(profile: &str) -> Option<PathBuf> {
+    if crate::dispatcher::worker(profile).is_some() {
+        return resolve("PowerShell");
+    }
     use std::env;
     let name = match profile {
         name if name.starts_with("Gemini ") && PROFILES.contains(&name) => {
@@ -525,6 +543,7 @@ pub async fn agent_start(
     profile: String,
     folder: String,
 ) -> Result<Option<Reply>, String> {
+    if !PROFILES.contains(&profile.as_str()) { return Err("Unknown interactive profile".into()); }
     // The meter has no shell, project access, editable command or child processes.
     let meter = profile.starts_with("Gemini ") && PROFILES.contains(&profile.as_str());
     let folder = if meter {
@@ -554,6 +573,18 @@ pub async fn agent_start(
     .await
     .map(Some)
 }
+pub async fn dispatch(id: &str, worker: &str, limit: u8) -> Result<bool,String> {
+    let profile = format!("Worker - {worker}");
+    let exe = executable(&profile).ok_or("Worker unavailable")?;
+    let folder = crate::dispatcher::runner().and_then(|p| p.parent()?.to_str().map(String::from)).ok_or("Runner missing")?;
+    let Reply::Sessions(sessions) = pipe::call(Request::List).await? else {return Err("No session list".into())};
+    let active: Vec<_> = sessions.iter().filter(|s| !s.ended)
+        .filter_map(|s| crate::dispatcher::worker(&s.profile)).collect();
+    if !crate::dispatcher::admit(&active, worker, limit).await {return Ok(false)}
+    let request = Request::Start {id:id.into(),profile,folder,exe};
+    Ok(matches!(pipe::call(request).await?,Reply::Started(_)))
+}
+
 #[tauri::command]
 pub async fn agent_sessions() -> Result<Reply, String> {
     pipe::call(Request::List).await

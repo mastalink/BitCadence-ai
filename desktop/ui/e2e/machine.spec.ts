@@ -58,6 +58,10 @@ async function open(page: Page, hash = "", mock: Mock = {}) {
                 board: "online", divergence: "board_only" },
             ] },
             board_error: null,
+            dispatch: { paused: false, slots: 2, total: 2, pending: [
+              ["21baae90-e090-4f37-9c2e-ac57014963c0", "external-worker", "external"],
+              ["cb194a96-edae-4893-8f51-f2b8a56a726b", "studio", "quota"],
+            ] },
             logs: { Ok: [{ timestamp: "2026-11-29T12:00:00Z", event: "Standard error [redacted]" }] },
           };
         }
@@ -197,4 +201,11 @@ test("worker checks protect a running worker and target an idle worker by ID", a
   await expect(secondary.getByText("Windows accepted the start request.")).toBeVisible();
   expect((await calls(page)).filter(([cmd]) => cmd === "worker_setup_apply"))
     .toEqual([["worker_setup_apply", { id: "secondary-worker", action: "recover" }]]);
+});
+
+test("dispatch explains assignments and quota waits without starting workers", async ({ page }) => {
+  await open(page, "#/machine", { runtime: { state: "running", stop_active: false, maintenance: false } });
+  await expect(page.getByRole("link", {name: /No enabled local worker/})).toHaveAttribute("href", "#/jobs/21baae90-e090-4f37-9c2e-ac57014963c0");
+  await expect(page.getByText(/All matching workers are out of quota/)).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as Win).calls.some(([c]) => c === "agent_start" || c === "agent_write"))).toBe(false);
 });

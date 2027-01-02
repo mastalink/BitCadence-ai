@@ -4,6 +4,9 @@ window.__TAURI_ISOLATION_HOOK__ = (message) => {
   const only = (key) => isRecord && Object.keys(payload).length === 1 && Object.hasOwn(payload, key);
   const noArguments = [
     "runtime_status",
+    "openshell_snapshot",
+    "openshell_release_snapshot",
+    "open_release_monitor",
     "machine_overview",
     "machine_inventory",
     "gateway_jobs",
