@@ -4,6 +4,10 @@ Give your AI helpers a clear job. See what is happening. Stay in control of what
 
 Start with the short guides below. The complete references are here for a particular command, option or screen.
 
+## Desktop or browser?
+
+Using the Windows app? Start with the [desktop learning paths](desktop/learning-paths.md) or the [desktop task guide](desktop/Home.md). Every desktop route has a starter exercise, a practical workflow, and an expert section. Browser and CLI instructions continue below.
+
 ## Your first useful task
 
 1. **[Install and open BitCadence](install-first-run.md).** Start the local gateway and open the console. Prefer the [Windows desktop app](desktop-app-and-tray.md) for a window and tray icon.

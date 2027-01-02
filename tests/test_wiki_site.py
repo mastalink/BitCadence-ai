@@ -36,3 +36,23 @@ def test_missing_document_link_fails_the_build(tmp_path):
     source=tmp_path/'docs';source.mkdir()
     (source/'Home.md').write_text('# Home\n\n[Missing](nope.md)\n')
     assert wiki.build(source,tmp_path/'out')['broken_links']
+
+
+def test_desktop_source_builds_under_its_own_namespace(tmp_path, monkeypatch):
+    source = tmp_path/'docs/wiki'
+    desktop = tmp_path/'docs/desktop-wiki'
+    source.mkdir(parents=True)
+    desktop.mkdir()
+    (source/'Home.md').write_text('# Console home\n')
+    (source/'quick-start.md').write_text('# Console start\n')
+    (desktop/'Home.md').write_text('# Desktop home\n\n[Start](quick-start.md)\n')
+    (desktop/'quick-start.md').write_text('# Desktop start\n\n[Home](Home.md)\n')
+    monkeypatch.setattr(wiki, 'ROOT', tmp_path)
+    output = tmp_path/'site'
+    result = wiki.build(source, output)
+    assert result['pages'] == 4
+    assert not result['broken_links']
+    assert 'Desktop home' in (output/'desktop/index.html').read_text(encoding='utf-8')
+    assert 'href="quick-start.html"' in (output/'index.html').read_text(encoding='utf-8')
+    records = json.loads((output/'search-index.json').read_text(encoding='utf-8'))
+    assert any(r['url'].startswith('desktop/') for r in records)

@@ -68,7 +68,7 @@ def render_markdown(text):
     return md.renderer.render(tokens, md.options, {})
 
 def file_url(rel):
-    return 'index.html' if str(rel) == 'Home.md' else str(rel.with_suffix('.html')).replace('\\', '/')
+    return str(rel.with_name('index.html') if rel.name == 'Home.md' else rel.with_suffix('.html')).replace('\\', '/')
 
 def shell(title, content, nav, toc, prefix, source):
     title = html.escape(title)
@@ -111,12 +111,16 @@ def build(source=ROOT/'docs/wiki', output=ROOT/'website/wiki'):
     source, output = Path(source), Path(output)
     output.mkdir(parents=True, exist_ok=True)
     pages = []
-    for path in sorted(source.rglob('*.md')):
-        rel = path.relative_to(source); text = path.read_text(encoding='utf-8-sig')
+    inputs = [(path, path.relative_to(source)) for path in sorted(source.rglob('*.md'))]
+    desktop_source = ROOT/'docs/desktop-wiki'
+    if source.resolve() == (ROOT/'docs/wiki').resolve() and desktop_source.exists():
+        inputs += [(path, Path('desktop')/path.relative_to(desktop_source)) for path in sorted(desktop_source.rglob('*.md'))]
+    for path, rel in inputs:
+        text = path.read_text(encoding='utf-8-sig')
         match = re.search(r'^#\s+(.+)', text, re.M)
         title = re.sub(r'[*`]', '', match.group(1)) if match else path.stem
         pages.append({'path': path, 'rel': rel, 'text': text, 'title': title, 'url': file_url(rel)})
-    by_name = {p['path'].stem: p for p in pages}
+    by_name = {p['path'].stem: p for p in pages if len(p['rel'].parts) == 1}
     search = []
     for p in pages:
         depth = len(p['rel'].parts)-1; prefix = '../'*depth
@@ -131,7 +135,10 @@ def build(source=ROOT/'docs/wiki', output=ROOT/'website/wiki'):
                 label = {'Home':'Help home','mco-cli-reference':'All CLI commands','gui-reference':'Every screen & control','coverage':'Coverage & verification','UX-REVIEW':'Usability review'}.get(key,item['title'])
                 entries.append(f'<a href="{prefix}{html.escape(item["url"])}"'+(' aria-current="page"' if item==p else '')+'>'+html.escape(label)+'</a>')
             if entries:nav.append('<div class="nav-group"><h2>'+name+'</h2>'+''.join(entries)+'</div>')
-        extras = [x for x in pages if x['path'].stem not in used and x['rel'].parts[0] != '_review']
+        desktop_pages = [x for x in pages if x['rel'].parts[0] == 'desktop']
+        if desktop_pages:
+            nav.append('<details class="nav-group"'+(' open' if p['rel'].parts[0] == 'desktop' else '')+'><summary>Desktop walkthroughs</summary>'+''.join(f'<a href="{prefix}{html.escape(x["url"])}"'+(' aria-current="page"' if x==p else '')+'>'+html.escape(x['title'])+'</a>' for x in desktop_pages)+'</details>')
+        extras = [x for x in pages if x['path'].stem not in used and x['rel'].parts[0] not in ('_review', 'desktop')]
         if extras:
             nav.append('<details class="nav-group"><summary>More guides</summary>'+''.join(f'<a href="{prefix}{html.escape(x["url"])}">{html.escape(x["title"])}</a>' for x in extras)+'</details>')
         md, tokens = tokens_with_ids(p['text'])
